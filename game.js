@@ -12,6 +12,7 @@ const controlsDialog = document.querySelector('#controls-dialog');
 const levelsDialog = document.querySelector('#levels-dialog');
 const settingsDialog = document.querySelector('#settings-dialog');
 const creditsDialog = document.querySelector('#credits-dialog');
+const newGameDialog = document.querySelector('#new-game-dialog');
 const soundToggle = document.querySelector('#sound-toggle');
 const soundSetting = document.querySelector('#sound-setting');
 const motionSetting = document.querySelector('#motion-setting');
@@ -93,6 +94,20 @@ document.querySelector('#settings-button').addEventListener('click', (event) => 
 
 document.querySelector('#credits-button').addEventListener('click', (event) => {
   openDialog(creditsDialog, event.currentTarget);
+});
+
+document.querySelectorAll('[data-new-game]').forEach((button) => {
+  button.addEventListener('click', (event) => openDialog(newGameDialog, event.currentTarget));
+});
+
+document.querySelector('#cancel-new-game').addEventListener('click', () => closeDialog(newGameDialog));
+document.querySelector('#confirm-new-game').addEventListener('click', () => {
+  closeDialog(newGameDialog, false);
+  game.startNewGame();
+});
+newGameDialog.querySelector('[data-new-game-close]').addEventListener('click', () => closeDialog(newGameDialog));
+newGameDialog.addEventListener('click', (event) => {
+  if (event.target === newGameDialog) closeDialog(newGameDialog);
 });
 
 document.querySelector('#controls-button').addEventListener('click', (event) => {

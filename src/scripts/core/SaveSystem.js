@@ -63,6 +63,7 @@ export class SaveSystem {
     this.events = events;
     this.storageKey = STORAGE_KEY;
     this.data = createEmptyProgress();
+    this.lastError = null;
     this.storage = storage;
     if (this.storage === undefined) {
       try {
@@ -141,6 +142,7 @@ export class SaveSystem {
     }
     try {
       this.storage.setItem(this.storageKey, JSON.stringify(this.data));
+      this.lastError = null;
       this.events.emit('save:complete');
       return true;
     } catch (error) {
@@ -150,6 +152,7 @@ export class SaveSystem {
   }
 
   reportError(message, error) {
+    this.lastError = message;
     if (error) console.error(message, error);
     this.events.emit('save:error', message);
   }

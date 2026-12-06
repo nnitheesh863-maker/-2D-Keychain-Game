@@ -87,10 +87,12 @@ export class Game {
     this.onSaveError = this.onSaveError.bind(this);
     this.onPuzzleCodeRequest = this.onPuzzleCodeRequest.bind(this);
     this.onCodeSubmit = this.onCodeSubmit.bind(this);
+    this.onJournalOpenClue = this.onJournalOpenClue.bind(this);
     this.onInventoryToggle = this.onInventoryToggle.bind(this);
     this.onJournalToggle = this.onJournalToggle.bind(this);
     this.onInteractButton = this.onInteractButton.bind(this);
     this.onPanelClose = this.onPanelClose.bind(this);
+    this.onCodeClose = this.onCodeClose.bind(this);
 
     window.addEventListener('resize', this.onResize);
     window.addEventListener('orientationchange', this.onResize);
@@ -107,6 +109,7 @@ export class Game {
     this.events.on('progress:changed', this.onProgressChanged);
     this.events.on('save:error', this.onSaveError);
     this.events.on('puzzle:code-request', this.onPuzzleCodeRequest);
+    this.events.on('journal:open-clue', this.onJournalOpenClue);
     this.events.on('input:inventory', this.onInventoryToggle);
     this.events.on('input:journal', this.onJournalToggle);
     this.canvas.addEventListener('click', this.onCanvasClick);
@@ -118,6 +121,13 @@ export class Game {
     document.querySelector('#inventory-toggle').addEventListener('click', this.onInventoryToggle);
     document.querySelector('#journal-toggle').addEventListener('click', this.onJournalToggle);
     document.querySelector('#code-form').addEventListener('submit', this.onCodeSubmit);
+    document.querySelector('#code-dialog [data-code-close]').addEventListener('click', this.onCodeClose);
+    document.querySelectorAll('[data-open-inventory]').forEach((button) => {
+      button.addEventListener('click', this.onInventoryToggle);
+    });
+    document.querySelectorAll('[data-open-journal]').forEach((button) => {
+      button.addEventListener('click', this.onJournalToggle);
+    });
     document.querySelectorAll('[data-panel-close]').forEach((button) => {
       button.addEventListener('click', this.onPanelClose);
     });
@@ -126,6 +136,7 @@ export class Game {
     this.setScene(new TitleScene());
     this.renderInventory();
     this.renderJournal();
+    if (this.save.lastError) this.onSaveError(this.save.lastError);
   }
 
   start() {
@@ -155,7 +166,11 @@ export class Game {
     const deltaTime = Math.min(this.clock.getDelta(), 0.05);
     const elapsedTime = this.clock.elapsedTime;
 
-    if (this.state.phase === GAME_PHASES.ARCHIVE && !this.isPaused) {
+    const blockingPanel = !document.querySelector('#inventory-panel').hidden
+      || !document.querySelector('#journal-panel').hidden
+      || !document.querySelector('#code-dialog').hidden
+      || !document.querySelector('#new-game-dialog').hidden;
+    if (this.state.phase === GAME_PHASES.ARCHIVE && !this.isPaused && !blockingPanel) {
       this.player.update(deltaTime, this.sceneModule.collisionWorld);
       this.interaction.update();
     }
@@ -212,6 +227,14 @@ export class Game {
     document.querySelector('.artifact-caption').hidden = inArchive;
     document.querySelector('#game-hud').hidden = !inArchive;
     document.querySelector('#pause-menu').hidden = true;
+    document.querySelector('#inventory-panel').hidden = true;
+    document.querySelector('#journal-panel').hidden = true;
+    document.querySelector('#code-dialog').hidden = true;
+    this.activePuzzle = null;
+    document.querySelector('#inventory-panel').hidden = true;
+    document.querySelector('#journal-panel').hidden = true;
+    document.querySelector('#code-dialog').hidden = true;
+    this.activePuzzle = null;
     this.isPaused = false;
     this.interaction.enabled = inArchive;
     this.shell.classList.toggle('is-playing', inArchive);
@@ -234,6 +257,7 @@ export class Game {
     if (!codeDialog.hidden) {
       codeDialog.hidden = true;
       this.activePuzzle = null;
+      this.interaction.enabled = true;
       return;
     }
     const inventoryPanel = document.querySelector('#inventory-panel');
@@ -241,6 +265,7 @@ export class Game {
     if (!inventoryPanel.hidden || !journalPanel.hidden) {
       inventoryPanel.hidden = true;
       journalPanel.hidden = true;
+      this.interaction.enabled = true;
       return;
     }
     if (!document.querySelector('#new-game-dialog').hidden) return;
@@ -352,6 +377,9 @@ export class Game {
     document.querySelector('#code-hint').textContent = hint;
     const dialog = document.querySelector('#code-dialog');
     dialog.hidden = false;
+    this.interaction.enabled = false;
+    this.input.clearMovement();
+    document.exitPointerLock?.();
     const input = document.querySelector('#code-value');
     input.value = '';
     input.removeAttribute('aria-invalid');
@@ -366,10 +394,19 @@ export class Game {
     if (solved) {
       document.querySelector('#code-dialog').hidden = true;
       this.activePuzzle = null;
+      this.interaction.enabled = true;
+      this.input.requestPointerLock();
       return;
     }
     input.setAttribute('aria-invalid', 'true');
     input.select();
+  }
+
+  onCodeClose() {
+    document.querySelector('#code-dialog').hidden = true;
+    this.activePuzzle = null;
+    this.interaction.enabled = true;
+    this.input.requestPointerLock();
   }
 
   onInventoryToggle() {
@@ -378,6 +415,7 @@ export class Game {
     const opening = panel.hidden;
     panel.hidden = !opening;
     if (opening) document.querySelector('#journal-panel').hidden = true;
+    this.interaction.enabled = !opening;
   }
 
   onJournalToggle() {
@@ -386,6 +424,7 @@ export class Game {
     const opening = panel.hidden;
     panel.hidden = !opening;
     if (opening) document.querySelector('#inventory-panel').hidden = true;
+    this.interaction.enabled = !opening;
   }
 
   onInteractButton() {
@@ -394,6 +433,18 @@ export class Game {
 
   onPanelClose(event) {
     event.currentTarget.closest('.collection-panel').hidden = true;
+    this.interaction.enabled = this.state.phase === GAME_PHASES.ARCHIVE && !this.isPaused;
+  }
+
+  onJournalOpenClue(clueId) {
+    if (this.state.phase !== GAME_PHASES.ARCHIVE || this.isPaused) return;
+    const clue = this.journal.list().find((entry) => entry.id === clueId);
+    if (!clue) return;
+    document.querySelector('#journal-panel').hidden = false;
+    document.querySelector('#inventory-panel').hidden = true;
+    this.interaction.enabled = false;
+    document.querySelector('#journal-clue-title').textContent = clue.title;
+    document.querySelector('#journal-clue-text').textContent = clue.text;
   }
 
   renderInventory(items = this.inventory.list()) {
@@ -504,9 +555,24 @@ export class Game {
     document.querySelector('#return-button').removeEventListener('click', this.onReturn);
     document.querySelector('#pause-resume').removeEventListener('click', this.onResume);
     document.querySelector('#pause-return').removeEventListener('click', this.onReturn);
+    document.querySelector('#interact-button').removeEventListener('click', this.onInteractButton);
+    document.querySelector('#inventory-toggle').removeEventListener('click', this.onInventoryToggle);
+    document.querySelector('#journal-toggle').removeEventListener('click', this.onJournalToggle);
+    document.querySelector('#code-form').removeEventListener('submit', this.onCodeSubmit);
+    document.querySelector('#code-dialog [data-code-close]').removeEventListener('click', this.onCodeClose);
+    document.querySelectorAll('[data-open-inventory]').forEach((button) => {
+      button.removeEventListener('click', this.onInventoryToggle);
+    });
+    document.querySelectorAll('[data-open-journal]').forEach((button) => {
+      button.removeEventListener('click', this.onJournalToggle);
+    });
+    document.querySelectorAll('[data-panel-close]').forEach((button) => {
+      button.removeEventListener('click', this.onPanelClose);
+    });
     document.querySelector('#sound-toggle').removeEventListener('click', this.onSoundToggle);
     this.canvas.removeEventListener('click', this.onCanvasClick);
     window.clearTimeout(this.transitionTimer);
     window.clearTimeout(this.messageTimer);
+    window.clearTimeout(this.collectionTimer);
   }
 }
