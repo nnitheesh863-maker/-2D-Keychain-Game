@@ -5,7 +5,10 @@ import { EventBus } from './EventBus.js';
 import { GameState } from './GameState.js';
 import { InputSystem } from './InputSystem.js';
 import { InteractionSystem } from './InteractionSystem.js';
+import { InventorySystem } from './InventorySystem.js';
+import { ClueJournal } from './ClueJournal.js';
 import { PlayerController } from './PlayerController.js';
+import { SaveSystem } from './SaveSystem.js';
 import { TitleScene } from '../../scenes/TitleScene.js';
 import { levelRegistry } from '../../levels/LevelRegistry.js';
 import { ForgottenEntrance } from '../../levels/ForgottenEntrance.js';
@@ -19,6 +22,11 @@ export class Game {
     this.events = new EventBus();
     this.state = new GameState(this.events);
     this.audio = new AudioManager();
+    this.save = new SaveSystem(this.events);
+    this.inventory = new InventorySystem(this.events);
+    this.journal = new ClueJournal(this.events);
+    this.inventory.restore(this.save.data.inventory);
+    this.journal.restore(this.save.data.clues);
     this.clock = new THREE.Clock();
     this.renderer = new THREE.WebGLRenderer({
       canvas,
@@ -55,6 +63,8 @@ export class Game {
     this.isPaused = false;
     this.lastResize = 0;
     this.messageTimer = null;
+    this.collectionTimer = null;
+    this.activePuzzle = null;
 
     this.onResize = this.onResize.bind(this);
     this.frame = this.frame.bind(this);
@@ -68,6 +78,19 @@ export class Game {
     this.onInteractionFocus = this.onInteractionFocus.bind(this);
     this.onInteractionMessage = this.onInteractionMessage.bind(this);
     this.onObjectiveUpdate = this.onObjectiveUpdate.bind(this);
+    this.onInventoryChanged = this.onInventoryChanged.bind(this);
+    this.onInventoryItemCollected = this.onInventoryItemCollected.bind(this);
+    this.onInventoryItemInspected = this.onInventoryItemInspected.bind(this);
+    this.onJournalChanged = this.onJournalChanged.bind(this);
+    this.onJournalClueDiscovered = this.onJournalClueDiscovered.bind(this);
+    this.onProgressChanged = this.onProgressChanged.bind(this);
+    this.onSaveError = this.onSaveError.bind(this);
+    this.onPuzzleCodeRequest = this.onPuzzleCodeRequest.bind(this);
+    this.onCodeSubmit = this.onCodeSubmit.bind(this);
+    this.onInventoryToggle = this.onInventoryToggle.bind(this);
+    this.onJournalToggle = this.onJournalToggle.bind(this);
+    this.onInteractButton = this.onInteractButton.bind(this);
+    this.onPanelClose = this.onPanelClose.bind(this);
 
     window.addEventListener('resize', this.onResize);
     window.addEventListener('orientationchange', this.onResize);
@@ -76,14 +99,33 @@ export class Game {
     this.events.on('interaction:focus', this.onInteractionFocus);
     this.events.on('interaction:message', this.onInteractionMessage);
     this.events.on('objective:update', this.onObjectiveUpdate);
+    this.events.on('inventory:changed', this.onInventoryChanged);
+    this.events.on('inventory:item-collected', this.onInventoryItemCollected);
+    this.events.on('inventory:item-inspected', this.onInventoryItemInspected);
+    this.events.on('journal:changed', this.onJournalChanged);
+    this.events.on('journal:clue-discovered', this.onJournalClueDiscovered);
+    this.events.on('progress:changed', this.onProgressChanged);
+    this.events.on('save:error', this.onSaveError);
+    this.events.on('puzzle:code-request', this.onPuzzleCodeRequest);
+    this.events.on('input:inventory', this.onInventoryToggle);
+    this.events.on('input:journal', this.onJournalToggle);
     this.canvas.addEventListener('click', this.onCanvasClick);
     document.querySelector('#enter-button').addEventListener('click', this.onEnter);
     document.querySelector('#return-button').addEventListener('click', this.onReturn);
     document.querySelector('#pause-resume').addEventListener('click', this.onResume);
     document.querySelector('#pause-return').addEventListener('click', this.onReturn);
+    document.querySelector('#interact-button').addEventListener('click', this.onInteractButton);
+    document.querySelector('#inventory-toggle').addEventListener('click', this.onInventoryToggle);
+    document.querySelector('#journal-toggle').addEventListener('click', this.onJournalToggle);
+    document.querySelector('#code-form').addEventListener('submit', this.onCodeSubmit);
+    document.querySelectorAll('[data-panel-close]').forEach((button) => {
+      button.addEventListener('click', this.onPanelClose);
+    });
     document.querySelector('#sound-toggle').addEventListener('click', this.onSoundToggle);
 
     this.setScene(new TitleScene());
+    this.renderInventory();
+    this.renderJournal();
   }
 
   start() {
@@ -133,11 +175,16 @@ export class Game {
 
   onReturn() {
     this.isPaused = false;
+    this.interaction.enabled = false;
     this.input.clearMovement();
     this.player.reset();
     if (!(this.sceneModule instanceof TitleScene)) this.setScene(new TitleScene());
     this.state.setPhase(GAME_PHASES.TITLE);
     document.querySelector('#pause-menu').hidden = true;
+    document.querySelector('#inventory-panel').hidden = true;
+    document.querySelector('#journal-panel').hidden = true;
+    document.querySelector('#code-dialog').hidden = true;
+    this.activePuzzle = null;
     this.shell.classList.remove('is-paused');
     document.exitPointerLock?.();
   }
@@ -183,6 +230,20 @@ export class Game {
 
   onPauseToggle() {
     if (this.state.phase !== GAME_PHASES.ARCHIVE) return;
+    const codeDialog = document.querySelector('#code-dialog');
+    if (!codeDialog.hidden) {
+      codeDialog.hidden = true;
+      this.activePuzzle = null;
+      return;
+    }
+    const inventoryPanel = document.querySelector('#inventory-panel');
+    const journalPanel = document.querySelector('#journal-panel');
+    if (!inventoryPanel.hidden || !journalPanel.hidden) {
+      inventoryPanel.hidden = true;
+      journalPanel.hidden = true;
+      return;
+    }
+    if (!document.querySelector('#new-game-dialog').hidden) return;
     this.setPaused(!this.isPaused);
   }
 
@@ -195,6 +256,10 @@ export class Game {
     this.isPaused = paused;
     this.interaction.enabled = !paused;
     this.input.clearMovement();
+    if (paused) {
+      document.querySelector('#inventory-panel').hidden = true;
+      document.querySelector('#journal-panel').hidden = true;
+    }
     this.shell.classList.toggle('is-paused', paused);
     document.querySelector('#pause-menu').hidden = !paused;
     if (paused) {
@@ -214,8 +279,11 @@ export class Game {
 
   onInteractionFocus({ prompt }) {
     const element = document.querySelector('#interaction-prompt');
+    const button = document.querySelector('#interact-button');
     element.textContent = prompt;
     element.hidden = !prompt;
+    button.textContent = prompt.replace(/^E\s*·\s*/, '');
+    button.hidden = !prompt;
   }
 
   onInteractionMessage(message) {
@@ -230,6 +298,184 @@ export class Game {
 
   onObjectiveUpdate(objective) {
     document.querySelector('#objective-text').textContent = objective;
+  }
+
+  onInventoryChanged(items) {
+    this.save.setInventory(items);
+    this.renderInventory(items);
+  }
+
+  onInventoryItemCollected(item) {
+    this.save.markCollected(item.id);
+    this.audio.playCollect();
+    const notification = document.querySelector('#collection-notification');
+    notification.querySelector('.collection-name').textContent = item.name;
+    notification.hidden = false;
+    notification.classList.remove('is-visible');
+    requestAnimationFrame(() => notification.classList.add('is-visible'));
+    window.clearTimeout(this.collectionTimer);
+    this.collectionTimer = window.setTimeout(() => {
+      notification.classList.remove('is-visible');
+      window.setTimeout(() => {
+        notification.hidden = true;
+      }, 350);
+    }, 2400);
+  }
+
+  onInventoryItemInspected(item) {
+    document.querySelector('#inventory-item-name').textContent = item.name;
+    document.querySelector('#inventory-item-description').textContent = item.description;
+    document.querySelector('#inventory-item-type').textContent = item.type.toUpperCase();
+  }
+
+  onJournalChanged(clues) {
+    this.save.setClues(clues);
+    this.renderJournal(clues);
+  }
+
+  onJournalClueDiscovered(clue) {
+    this.audio.playConfirm();
+    this.onInteractionMessage(`Clue added to journal: ${clue.title}`);
+  }
+
+  onProgressChanged({ name, value }) {
+    this.save.setFlag(name, value);
+  }
+
+  onSaveError(message) {
+    this.onInteractionMessage(`Save warning: ${message}`);
+  }
+
+  onPuzzleCodeRequest({ title, hint, submit }) {
+    this.activePuzzle = { submit };
+    document.querySelector('#code-title').textContent = title;
+    document.querySelector('#code-hint').textContent = hint;
+    const dialog = document.querySelector('#code-dialog');
+    dialog.hidden = false;
+    const input = document.querySelector('#code-value');
+    input.value = '';
+    input.removeAttribute('aria-invalid');
+    input.focus();
+  }
+
+  onCodeSubmit(event) {
+    event.preventDefault();
+    if (!this.activePuzzle) return;
+    const input = document.querySelector('#code-value');
+    const solved = this.activePuzzle.submit(input.value.trim());
+    if (solved) {
+      document.querySelector('#code-dialog').hidden = true;
+      this.activePuzzle = null;
+      return;
+    }
+    input.setAttribute('aria-invalid', 'true');
+    input.select();
+  }
+
+  onInventoryToggle() {
+    if (this.state.phase !== GAME_PHASES.ARCHIVE || this.isPaused) return;
+    const panel = document.querySelector('#inventory-panel');
+    const opening = panel.hidden;
+    panel.hidden = !opening;
+    if (opening) document.querySelector('#journal-panel').hidden = true;
+  }
+
+  onJournalToggle() {
+    if (this.state.phase !== GAME_PHASES.ARCHIVE || this.isPaused) return;
+    const panel = document.querySelector('#journal-panel');
+    const opening = panel.hidden;
+    panel.hidden = !opening;
+    if (opening) document.querySelector('#inventory-panel').hidden = true;
+  }
+
+  onInteractButton() {
+    if (!this.isPaused) this.interaction.interact();
+  }
+
+  onPanelClose(event) {
+    event.currentTarget.closest('.collection-panel').hidden = true;
+  }
+
+  renderInventory(items = this.inventory.list()) {
+    const list = document.querySelector('#inventory-items');
+    list.replaceChildren();
+    if (items.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'collection-empty';
+      empty.textContent = 'Nothing has been collected yet.';
+      list.append(empty);
+      this.onInventoryItemInspected({
+        name: 'No item selected',
+        type: 'Inventory',
+        description: 'Collected keys and important objects will be kept here.',
+      });
+      return;
+    }
+    for (const item of items) {
+      const button = document.createElement('button');
+      button.className = 'inventory-entry';
+      button.type = 'button';
+      const mark = document.createElement('span');
+      mark.className = `inventory-item-mark is-${item.type}`;
+      mark.setAttribute('aria-hidden', 'true');
+      const name = document.createElement('span');
+      name.textContent = item.name;
+      button.append(mark, name);
+      button.addEventListener('click', () => this.inventory.inspect(item.id));
+      list.append(button);
+    }
+    this.inventory.inspect(items[0].id);
+  }
+
+  renderJournal(clues = this.journal.list()) {
+    const list = document.querySelector('#journal-entries');
+    list.replaceChildren();
+    if (clues.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'collection-empty';
+      empty.textContent = 'No clues have been recorded yet.';
+      list.append(empty);
+      document.querySelector('#journal-clue-title').textContent = 'No clue selected';
+      document.querySelector('#journal-clue-text').textContent = 'Examine notes, books, and unusual objects to record their secrets.';
+      return;
+    }
+    for (const clue of clues) {
+      const button = document.createElement('button');
+      button.className = 'journal-entry';
+      button.type = 'button';
+      button.textContent = clue.title;
+      button.addEventListener('click', () => {
+        document.querySelector('#journal-clue-title').textContent = clue.title;
+        document.querySelector('#journal-clue-text').textContent = clue.text;
+      });
+      list.append(button);
+    }
+    document.querySelector('#journal-clue-title').textContent = clues[0].title;
+    document.querySelector('#journal-clue-text').textContent = clues[0].text;
+  }
+
+  startNewGame() {
+    this.save.clear();
+    this.inventory.clear();
+    this.journal.clear();
+    this.input.clearMovement();
+    this.isPaused = false;
+    this.activePuzzle = null;
+    document.querySelector('#pause-menu').hidden = true;
+    document.querySelector('#inventory-panel').hidden = true;
+    document.querySelector('#journal-panel').hidden = true;
+    document.querySelector('#code-dialog').hidden = true;
+    this.shell.classList.remove('is-paused');
+
+    const firstLevel = this.levels.get('forgotten-entrance');
+    if (!firstLevel) throw new Error('The Forgotten Entrance level is not registered.');
+    if (this.state.phase === GAME_PHASES.ARCHIVE) {
+      this.setScene(firstLevel);
+      this.interaction.enabled = true;
+    } else {
+      this.loadLevel(firstLevel.id);
+    }
+    this.input.requestPointerLock();
   }
 
   onResize() {

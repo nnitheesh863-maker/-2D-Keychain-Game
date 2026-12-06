@@ -22,6 +22,13 @@ export class InteractionSystem {
     };
   }
 
+  setPrompt(object, prompt) {
+    const interaction = this.interactables.get(object);
+    if (!interaction) throw new Error('Cannot update the prompt for an unregistered object.');
+    interaction.prompt = prompt;
+    if (this.focusedObject === object) this.setFocus(object, true);
+  }
+
   update() {
     if (!this.enabled || this.interactables.size === 0) {
       this.setFocus(null);
@@ -44,11 +51,11 @@ export class InteractionSystem {
     return true;
   }
 
-  setFocus(object) {
-    if (this.focusedObject === object) return;
+  setFocus(object, force = false) {
+    if (this.focusedObject === object && !force) return;
     this.focusedObject = object;
     const interaction = object ? this.interactables.get(object) : null;
-    this.events.emit('interaction:focus', { prompt: interaction?.prompt ?? '' });
+    this.events.emit('interaction:focus', { object, prompt: interaction?.prompt ?? '' });
   }
 
   clear() {

@@ -68,6 +68,12 @@ export class InputSystem {
 
   onKeyDown(event) {
     this.pressedCodes.add(event.code);
+    if (KEY_BINDINGS.inventory.includes(event.code) && !event.repeat) {
+      this.events.emit('input:inventory');
+    }
+    if (KEY_BINDINGS.journal.includes(event.code) && !event.repeat) {
+      this.events.emit('input:journal');
+    }
     if (event.code === 'Escape' && !event.repeat) {
       event.preventDefault();
       this.events.emit('input:pause');
@@ -89,7 +95,7 @@ export class InputSystem {
     if (document.pointerLockElement === this.canvas) {
       this.lookDelta.x += event.movementX;
       this.lookDelta.y += event.movementY;
-    } else if (event.pointerType === 'touch') {
+    } else if (event.pointerId === this.touchPointerId) {
       this.updateTouchLook(event);
     }
   }

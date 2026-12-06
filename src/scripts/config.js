@@ -26,4 +26,6 @@ export const KEY_BINDINGS = Object.freeze({
   left: ['KeyA', 'ArrowLeft'],
   right: ['KeyD', 'ArrowRight'],
   interact: ['KeyE'],
+  inventory: ['KeyI'],
+  journal: ['KeyJ'],
 });
