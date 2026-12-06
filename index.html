@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#100f10" />
+    <meta
+      name="description"
+      content="THE KEYCHAIN — a first-person puzzle adventure through an archive of impossible rooms."
+    />
+    <title>THE KEYCHAIN — An Archive of Impossible Rooms</title>
+  </head>
+  <body>
+    <main id="game-shell" class="game-shell">
+      <canvas id="game-canvas" aria-label="Three-dimensional game view"></canvas>
+
+      <div class="grain" aria-hidden="true"></div>
+      <div class="vignette" aria-hidden="true"></div>
+
+      <header class="topbar">
+        <a class="wordmark" href="#" aria-label="The Keychain home">
+          <span class="wordmark-mark" aria-hidden="true"></span>
+          <span>THE ARCHIVE <span class="wordmark-divider">/</span> FIELD RECORD 001</span>
+        </a>
+        <button id="sound-toggle" class="icon-button" type="button" aria-label="Turn sound off" title="Toggle sound">
+          <svg class="sound-on" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 10v4h4l5 4V6l-5 4H4Z" />
+            <path d="M16 9a5 5 0 0 1 0 6M18.5 6.5a9 9 0 0 1 0 11" />
+          </svg>
+          <svg class="sound-off" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 10v4h4l5 4V6l-5 4H4Z" />
+            <path d="m17 9 5 6m0-6-5 6" />
+          </svg>
+        </button>
+      </header>
+
+      <section id="title-screen" class="title-screen" aria-labelledby="game-title">
+        <p class="eyebrow"><span class="status-dot"></span> AN INTERACTIVE MYSTERY</p>
+        <h1 id="game-title"><span class="title-the">THE</span><br /><span>KEY</span>CHAIN<span class="title-period">.</span></h1>
+        <p class="title-copy">
+          Some doors were never meant to open.<br />
+          Yours is to find out why.
+        </p>
+        <div class="title-actions">
+          <button id="enter-button" class="primary-button" type="button">
+            <span>Start Game</span>
+            <span class="button-arrow" aria-hidden="true">↗</span>
+          </button>
+          <div class="menu-grid" aria-label="Game menu">
+            <button id="levels-button" class="menu-button" type="button"><span>01</span> Levels <span class="menu-arrow" aria-hidden="true">↗</span></button>
+            <button id="controls-button" class="menu-button" type="button"><span>02</span> How to Play <span class="menu-arrow" aria-hidden="true">↗</span></button>
+            <button id="settings-button" class="menu-button" type="button"><span>03</span> Settings <span class="menu-arrow" aria-hidden="true">↗</span></button>
+            <button id="credits-button" class="menu-button" type="button"><span>04</span> Credits <span class="menu-arrow" aria-hidden="true">↗</span></button>
+          </div>
+        </div>
+        <div class="edition-note">
+          <span>AN ARCHIVE OF IMPOSSIBLE ROOMS</span>
+          <span>VOL. 01 — MMXXVI</span>
+        </div>
+      </section>
+
+      <aside class="artifact-caption" aria-hidden="true">
+        <span class="caption-rule"></span>
+        <span>OBJECT 001</span>
+        <span class="caption-name">The first key</span>
+        <span class="caption-status">Awaiting its door</span>
+      </aside>
+
+      <section id="game-hud" class="game-hud" aria-label="Game status" hidden>
+        <div class="hud-heading">
+          <span class="hud-kicker">THE ARCHIVE</span>
+          <span class="hud-divider"></span>
+          <span class="hud-location">UNINDEXED SPACE</span>
+        </div>
+        <button id="return-button" class="return-button" type="button">
+          <span aria-hidden="true">←</span> Return to title
+        </button>
+        <div class="crosshair" aria-hidden="true"><span></span><span></span></div>
+        <div class="empty-state" role="status">
+          <span class="empty-state-index">NO CHAMBER LOADED</span>
+          <span class="empty-state-copy">The archive is ready for its first room.</span>
+        </div>
+        <div class="desktop-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>Move</span><kbd>←</kbd><kbd>→</kbd><span>Look</span><kbd>E</kbd><span>Interact</span><kbd>ESC</kbd><span>Release cursor</span></div>
+        <div id="touch-controls" class="touch-controls" aria-label="Touch movement controls">
+          <div class="touch-pad" aria-label="Move">
+            <button type="button" data-move="forward" aria-label="Move forward">▲</button>
+            <button type="button" data-move="left" aria-label="Move left">◀</button>
+            <button type="button" data-move="back" aria-label="Move backward">▼</button>
+            <button type="button" data-move="right" aria-label="Move right">▶</button>
+          </div>
+          <span class="touch-hint">DRAG TO LOOK</span>
+        </div>
+      </section>
+
+      <div id="controls-dialog" class="dialog-backdrop" hidden>
+        <section class="controls-dialog" role="dialog" aria-modal="true" aria-labelledby="controls-title">
+          <button id="close-controls" class="dialog-close" type="button" aria-label="Close controls">×</button>
+          <p class="eyebrow">A NOTE BEFORE YOU BEGIN</p>
+          <h2 id="controls-title">Take your time.</h2>
+          <p class="dialog-copy">Look closely. The smallest detail may be the one that matters.</p>
+          <div class="control-list">
+            <div><span>MOVE</span><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></div>
+            <div><span>LOOK</span><span>Mouse / drag</span></div>
+            <div><span>INTERACT</span><span><kbd>E</kbd></span></div>
+            <div><span>PAUSE LOOK</span><span><kbd>ESC</kbd></span></div>
+          </div>
+          <p class="mobile-note">On touchscreens, use the on-screen pad to move and drag the view to look around.</p>
+        </section>
+      </div>
+
+      <div id="levels-dialog" class="dialog-backdrop" data-dialog hidden>
+        <section class="controls-dialog menu-dialog" role="dialog" aria-modal="true" aria-labelledby="levels-title">
+          <button class="dialog-close" data-dialog-close type="button" aria-label="Close levels">×</button>
+          <p class="eyebrow">THE INDEX</p>
+          <h2 id="levels-title">Choose a chapter.</h2>
+          <p class="dialog-copy">Each key belongs to a door. Each door leads somewhere.</p>
+          <div id="levels-list" class="levels-list"></div>
+        </section>
+      </div>
+
+      <div id="settings-dialog" class="dialog-backdrop" data-dialog hidden>
+        <section class="controls-dialog menu-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+          <button class="dialog-close" data-dialog-close type="button" aria-label="Close settings">×</button>
+          <p class="eyebrow">MAKE YOURSELF AT HOME</p>
+          <h2 id="settings-title">Settings.</h2>
+          <p class="dialog-copy">A quieter archive, if you prefer.</p>
+          <div class="settings-list">
+            <label class="setting-row" for="sound-setting">
+              <span><strong>Sound effects</strong><small>Soft tones for the moments between.</small></span>
+              <input id="sound-setting" type="checkbox" checked />
+            </label>
+            <label class="setting-row" for="motion-setting">
+              <span><strong>Reduced motion</strong><small>Subdue interface movement and transitions.</small></span>
+              <input id="motion-setting" type="checkbox" />
+            </label>
+          </div>
+        </section>
+      </div>
+
+      <div id="credits-dialog" class="dialog-backdrop" data-dialog hidden>
+        <section class="controls-dialog menu-dialog credits-dialog" role="dialog" aria-modal="true" aria-labelledby="credits-title">
+          <button class="dialog-close" data-dialog-close type="button" aria-label="Close credits">×</button>
+          <p class="eyebrow">A WORK IN PROGRESS</p>
+          <h2 id="credits-title">The people behind the keys.</h2>
+          <p class="dialog-copy">THE KEYCHAIN is an independent first-person puzzle adventure, built for the curious and the patient.</p>
+          <div class="credits-note">
+            <span>CREATED WITH</span>
+            <strong>Three.js <i>·</i> Vite <i>·</i> A little mystery</strong>
+          </div>
+          <p class="mobile-note">The archive is still being catalogued. New rooms will be added in time.</p>
+        </section>
+      </div>
+
+      <div id="orientation-prompt" class="orientation-prompt" aria-hidden="true">
+        <span class="rotate-icon">↻</span>
+        <span>Turn your device sideways to enter the archive.</span>
+      </div>
+
+      <footer class="footer">
+        <span>AN INTERACTIVE STUDY IN SPACE &amp; MEMORY</span>
+        <span>THE ARCHIVE IS NEVER COMPLETE</span>
+      </footer>
+    </main>
+    <script type="module" src="/game.js"></script>
+  </body>
+</html>

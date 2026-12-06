@@ -1,0 +1,145 @@
+import './style.css';
+import { Game } from './src/scripts/core/Game.js';
+
+const game = new Game({
+  canvas: document.querySelector('#game-canvas'),
+  shell: document.querySelector('#game-shell'),
+});
+
+game.start();
+
+const controlsDialog = document.querySelector('#controls-dialog');
+const levelsDialog = document.querySelector('#levels-dialog');
+const settingsDialog = document.querySelector('#settings-dialog');
+const creditsDialog = document.querySelector('#credits-dialog');
+const soundToggle = document.querySelector('#sound-toggle');
+const soundSetting = document.querySelector('#sound-setting');
+const motionSetting = document.querySelector('#motion-setting');
+const levelsList = document.querySelector('#levels-list');
+
+let activeDialog = null;
+let returnFocusTarget = null;
+
+function openDialog(dialog, opener) {
+  if (activeDialog && activeDialog !== dialog) closeDialog(activeDialog, false);
+  activeDialog = dialog;
+  returnFocusTarget = opener;
+  dialog.hidden = false;
+  dialog.querySelector('.dialog-close')?.focus();
+}
+
+function closeDialog(dialog, restoreFocus = true) {
+  dialog.hidden = true;
+  if (activeDialog === dialog) activeDialog = null;
+  if (restoreFocus) returnFocusTarget?.focus();
+}
+
+function renderLevels() {
+  levelsList.replaceChildren();
+  const levels = game.levels.list();
+
+  if (levels.length === 0) {
+    const emptyState = document.createElement('div');
+    emptyState.className = 'levels-empty';
+    const mark = document.createElement('span');
+    mark.className = 'empty-key-mark';
+    mark.setAttribute('aria-hidden', 'true');
+    const message = document.createElement('strong');
+    message.textContent = 'No chambers indexed yet.';
+    const detail = document.createElement('span');
+    detail.textContent = 'The archive is waiting for its first room.';
+    emptyState.append(mark, message, detail);
+    levelsList.append(emptyState);
+    return;
+  }
+
+  for (const [index, level] of levels.entries()) {
+    const button = document.createElement('button');
+    button.className = 'level-entry';
+    button.type = 'button';
+
+    const number = document.createElement('span');
+    number.className = 'level-number';
+    number.textContent = String(index + 1).padStart(2, '0');
+
+    const name = document.createElement('span');
+    name.className = 'level-name';
+    name.textContent = level.title ?? level.name ?? level.id;
+
+    const arrow = document.createElement('span');
+    arrow.className = 'menu-arrow';
+    arrow.setAttribute('aria-hidden', 'true');
+    arrow.textContent = '↗';
+
+    button.append(number, name, arrow);
+    button.addEventListener('click', () => {
+      closeDialog(levelsDialog);
+      game.loadLevel(level.id);
+      game.input.requestPointerLock();
+    });
+    levelsList.append(button);
+  }
+}
+
+document.querySelector('#levels-button').addEventListener('click', (event) => {
+  renderLevels();
+  openDialog(levelsDialog, event.currentTarget);
+});
+
+document.querySelector('#settings-button').addEventListener('click', (event) => {
+  soundSetting.checked = !game.audio.muted;
+  openDialog(settingsDialog, event.currentTarget);
+});
+
+document.querySelector('#credits-button').addEventListener('click', (event) => {
+  openDialog(creditsDialog, event.currentTarget);
+});
+
+document.querySelector('#controls-button').addEventListener('click', (event) => {
+  activeDialog = controlsDialog;
+  returnFocusTarget = event.currentTarget;
+});
+
+document.querySelector('#close-controls').addEventListener('click', () => {
+  closeDialog(controlsDialog);
+});
+
+controlsDialog.addEventListener('click', (event) => {
+  if (event.target === controlsDialog) closeDialog(controlsDialog);
+});
+
+document.querySelectorAll('[data-dialog]').forEach((dialog) => {
+  dialog.querySelector('[data-dialog-close]').addEventListener('click', () => closeDialog(dialog));
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) closeDialog(dialog);
+  });
+});
+
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  if (activeDialog) {
+    event.preventDefault();
+    if (activeDialog === controlsDialog) game.onControlsToggle();
+    closeDialog(activeDialog);
+  }
+});
+
+function syncSoundControl() {
+  soundSetting.checked = !game.audio.muted;
+  soundToggle.classList.toggle('is-muted', game.audio.muted);
+  soundToggle.setAttribute('aria-label', game.audio.muted ? 'Turn sound on' : 'Turn sound off');
+}
+
+soundSetting.addEventListener('change', () => {
+  game.audio.setMuted(!soundSetting.checked);
+  syncSoundControl();
+  if (soundSetting.checked) game.audio.playConfirm();
+});
+
+soundToggle.addEventListener('click', () => {
+  syncSoundControl();
+});
+
+motionSetting.addEventListener('change', () => {
+  document.querySelector('#game-shell').classList.toggle('reduce-motion', motionSetting.checked);
+});
