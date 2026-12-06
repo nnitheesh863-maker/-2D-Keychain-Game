@@ -26,12 +26,16 @@ function openDialog(dialog, opener) {
   activeDialog = dialog;
   returnFocusTarget = opener;
   dialog.hidden = false;
+  if (dialog === newGameDialog) game.interaction.enabled = false;
   dialog.querySelector('.dialog-close')?.focus();
 }
 
 function closeDialog(dialog, restoreFocus = true) {
   dialog.hidden = true;
   if (activeDialog === dialog) activeDialog = null;
+  if (dialog === newGameDialog) {
+    game.interaction.enabled = game.state.phase === 'archive' && !game.isPaused;
+  }
   if (restoreFocus) returnFocusTarget?.focus();
 }
 

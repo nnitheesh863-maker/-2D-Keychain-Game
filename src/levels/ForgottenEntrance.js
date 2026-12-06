@@ -43,6 +43,7 @@ const ITEMS = Object.freeze({
 
 function createKeyModel(color, scale = 1) {
   const group = new THREE.Group();
+  group.userData.ownsMaterials = true;
   const material = new THREE.MeshStandardMaterial({ color, metalness: 0.78, roughness: 0.28 });
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.045, 10, 28), material);
   ring.position.x = -0.38;
@@ -245,6 +246,7 @@ export class ForgottenEntrance {
       flame: new THREE.MeshBasicMaterial({ color: 0xffc36e }),
       rug: new THREE.MeshStandardMaterial({ color: 0x472426, roughness: 1 }),
     };
+    this.materials = materials;
 
     const ambient = new THREE.HemisphereLight(0xe4cfa9, 0x20140f, 1.05);
     this.scene.add(ambient);
@@ -395,10 +397,11 @@ export class ForgottenEntrance {
     this.scene.add(arch);
 
     this.doorPivots = [];
+    this.doorGroup = new THREE.Group();
     for (const side of [-1, 1]) {
       const pivot = new THREE.Group();
       pivot.position.set(side * 0.04, 0, -11.48);
-      this.scene.add(pivot);
+      this.doorGroup.add(pivot);
       const leaf = new THREE.Group();
       leaf.position.x = side < 0 ? -0.05 : 0.05;
       pivot.add(leaf);
@@ -414,10 +417,15 @@ export class ForgottenEntrance {
       leaf.add(handle);
       this.doorPivots.push(pivot);
     }
+    this.scene.add(this.doorGroup);
+    box(this.scene, [0.24, 0.38, 0.06], [0, 2.67, -11.32], materials.brass);
+    const doorKeyhole = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.016, 8, 18), materials.darkWood);
+    doorKeyhole.position.set(0, 2.7, -11.27);
+    this.scene.add(doorKeyhole);
 
     this.doorCollider = { minX: -1.6, maxX: 1.6, minZ: -11.88, maxZ: -11.08, enabled: true };
     this.colliders.push(this.doorCollider);
-    this.doorPrompt = this.doorPivots[0];
+    this.doorPrompt = this.doorGroup;
     this.doorCollider.enabled = !this.completed;
     this.doorPivots[0].rotation.y = THREE.MathUtils.degToRad(78) * this.doorProgress;
     this.doorPivots[1].rotation.y = -THREE.MathUtils.degToRad(78) * this.doorProgress;
@@ -547,12 +555,12 @@ export class ForgottenEntrance {
   registerExaminable(object, prompt, clue) {
     this.registerInteraction(object, prompt, () => {
       this.interactionAnimations.push({ object, startScale: object.scale.clone(), elapsed: 0 });
-      if (this.game.journal.discover(clue)) {
-        this.game.events.emit('journal:open-clue', clue.id);
-      } else {
-        this.game.events.emit('journal:open-clue', clue.id);
-        this.game.events.emit('interaction:message', `${clue.title} is already in your journal.`);
+      const discovered = this.game.journal.discover(clue);
+      if (clue.id === 'portrait-compartment-clue' && this.portrait) {
+        this.setInteractionPrompt(this.portrait, this.getPortraitPrompt());
       }
+      this.game.events.emit('journal:open-clue', clue.id);
+      if (!discovered) this.game.events.emit('interaction:message', `${clue.title} is already in your journal.`);
     });
   }
 
@@ -569,6 +577,13 @@ export class ForgottenEntrance {
     return this.game.inventory.has('brass-entrance-key')
       ? 'E  ·  Unlock entrance'
       : 'E  ·  Examine entrance lock';
+  }
+
+  getPortraitPrompt() {
+    if (this.portraitOpen) return 'E  ·  Examine hidden compartment';
+    return this.game.journal.has('portrait-compartment-clue')
+      ? 'E  ·  Move portrait and open compartment'
+      : 'E  ·  Examine portrait';
   }
 
   buildDeskDrawers(materials, deskX, deskZ) {
@@ -604,7 +619,7 @@ export class ForgottenEntrance {
         this.saveFlag(`drawer-${state.name}-open`, state.open);
         this.setInteractionPrompt(drawer, prompt());
         this.game.audio.playConfirm();
-        if (state.open && state.hasKey) this.addDrawerKey(state, materials);
+        if (state.hasKey) this.addDrawerKey(state, materials);
       });
       drawer.userData.promptForState = prompt;
       if (state.open && state.hasKey) this.addDrawerKey(state, materials);
@@ -612,14 +627,20 @@ export class ForgottenEntrance {
   }
 
   addDrawerKey(drawerState, materials) {
-    if (drawerState.key || this.game.inventory.has('library-key')
-      || this.game.save.hasCollected('library-key')) return;
+    if (this.game.inventory.has('library-key') || this.game.save.hasCollected('library-key')) return;
+    if (drawerState.key) {
+      drawerState.key.visible = drawerState.open;
+      if (drawerState.open) this.registerCollectible(drawerState.key, 'library-key', 'E  ·  Collect small library key');
+      else this.unregisterCollectible(drawerState.key);
+      return;
+    }
     const key = createKeyModel(0xb78c50, 0.62);
     key.position.set(0.02, 0.13, 0.02);
     key.rotation.z = -0.12;
     drawerState.group.add(key);
     drawerState.key = key;
-    this.registerCollectible(key, 'library-key', 'E  ·  Collect small library key');
+    key.visible = drawerState.open;
+    if (drawerState.open) this.registerCollectible(key, 'library-key', 'E  ·  Collect small library key');
   }
 
   buildDeskNote(materials, deskX, deskZ) {
@@ -663,6 +684,10 @@ export class ForgottenEntrance {
       cabinet.add(pivot);
       this.cabinetDoors.push({ pivot, side });
     }
+    const cabinetKeyhole = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.016, 8, 18), materials.brass);
+    cabinetKeyhole.position.set(-0.76, 1.38, 0);
+    cabinetKeyhole.rotation.y = -Math.PI / 2;
+    cabinet.add(cabinetKeyhole);
     this.scene.add(cabinet);
     this.cabinet = cabinet;
     this.cabinetOpen = this.game.save.getFlag('forgotten-entrance.cabinet-open');
@@ -839,9 +864,7 @@ export class ForgottenEntrance {
     this.setInteractionPrompt(this.lockbox, prompt());
     this.game.audio.playConfirm();
     this.game.events.emit('interaction:message', 'The tumblers fall into place. The lockbox opens.');
-    this.addLockboxContents({
-      candle: new THREE.MeshStandardMaterial({ color: 0xe7d2a4, roughness: 0.75 }),
-    }, this.lockbox.position.x, this.lockbox.position.z);
+    this.addLockboxContents(this.materials, this.lockbox.position.x, this.lockbox.position.z);
     return true;
   }
 
@@ -874,12 +897,7 @@ export class ForgottenEntrance {
     this.portraitTarget = this.portraitProgress;
     this.portrait.rotation.z = 0.72 * this.portraitProgress;
 
-    const prompt = () => {
-      if (this.portraitOpen) return 'E  ·  Examine hidden compartment';
-      return this.game.journal.has('portrait-compartment-clue')
-        ? 'E  ·  Move portrait and open compartment'
-        : 'E  ·  Examine portrait';
-    };
+    const prompt = () => this.getPortraitPrompt();
     this.registerInteraction(this.portrait, prompt(), () => {
       if (!this.game.journal.has('portrait-compartment-clue')) {
         this.game.audio.playDenied();
@@ -1085,6 +1103,7 @@ export class ForgottenEntrance {
         animation.parent?.remove(animation.object);
         animation.object.traverse((part) => {
           part.geometry?.dispose();
+          if (!animation.object.userData.ownsMaterials) return;
           if (Array.isArray(part.material)) part.material.forEach((material) => material.dispose());
           else part.material?.dispose();
         });

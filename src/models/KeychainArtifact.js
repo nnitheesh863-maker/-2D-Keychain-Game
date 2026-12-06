@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 export function createKeychainArtifact() {
   const group = new THREE.Group();
+  group.userData.ownsMaterials = true;
   const gold = new THREE.MeshStandardMaterial({
     color: 0xb88b4e,
     metalness: 0.82,
