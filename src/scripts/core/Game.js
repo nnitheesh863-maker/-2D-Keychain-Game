@@ -231,10 +231,6 @@ export class Game {
     document.querySelector('#journal-panel').hidden = true;
     document.querySelector('#code-dialog').hidden = true;
     this.activePuzzle = null;
-    document.querySelector('#inventory-panel').hidden = true;
-    document.querySelector('#journal-panel').hidden = true;
-    document.querySelector('#code-dialog').hidden = true;
-    this.activePuzzle = null;
     this.isPaused = false;
     this.interaction.enabled = inArchive;
     this.shell.classList.toggle('is-playing', inArchive);

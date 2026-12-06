@@ -635,6 +635,7 @@ export class ForgottenEntrance {
       return;
     }
     const key = createKeyModel(0xb78c50, 0.62);
+    key.userData.collectibleId = 'library-key';
     key.position.set(0.02, 0.13, 0.02);
     key.rotation.z = -0.12;
     drawerState.group.add(key);
