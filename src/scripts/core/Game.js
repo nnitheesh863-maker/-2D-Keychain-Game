@@ -90,6 +90,10 @@ export class Game {
     this.onJournalOpenClue = this.onJournalOpenClue.bind(this);
     this.onInventoryToggle = this.onInventoryToggle.bind(this);
     this.onJournalToggle = this.onJournalToggle.bind(this);
+    this.onHintRequest = this.onHintRequest.bind(this);
+    this.onLevelMilestone = this.onLevelMilestone.bind(this);
+    this.onLevelComplete = this.onLevelComplete.bind(this);
+    this.onLevelCompleteReturn = this.onLevelCompleteReturn.bind(this);
     this.onInteractButton = this.onInteractButton.bind(this);
     this.onPanelClose = this.onPanelClose.bind(this);
     this.onCodeClose = this.onCodeClose.bind(this);
@@ -112,6 +116,8 @@ export class Game {
     this.events.on('journal:open-clue', this.onJournalOpenClue);
     this.events.on('input:inventory', this.onInventoryToggle);
     this.events.on('input:journal', this.onJournalToggle);
+    this.events.on('level:milestone', this.onLevelMilestone);
+    this.events.on('level:complete', this.onLevelComplete);
     this.canvas.addEventListener('click', this.onCanvasClick);
     document.querySelector('#enter-button').addEventListener('click', this.onEnter);
     document.querySelector('#return-button').addEventListener('click', this.onReturn);
@@ -120,8 +126,13 @@ export class Game {
     document.querySelector('#interact-button').addEventListener('click', this.onInteractButton);
     document.querySelector('#inventory-toggle').addEventListener('click', this.onInventoryToggle);
     document.querySelector('#journal-toggle').addEventListener('click', this.onJournalToggle);
+    document.querySelector('#hint-button').addEventListener('click', this.onHintRequest);
+    document.querySelectorAll('[data-request-hint]').forEach((button) => {
+      button.addEventListener('click', this.onHintRequest);
+    });
     document.querySelector('#code-form').addEventListener('submit', this.onCodeSubmit);
     document.querySelector('#code-dialog [data-code-close]').addEventListener('click', this.onCodeClose);
+    document.querySelector('#complete-return').addEventListener('click', this.onLevelCompleteReturn);
     document.querySelectorAll('[data-open-inventory]').forEach((button) => {
       button.addEventListener('click', this.onInventoryToggle);
     });
@@ -169,7 +180,8 @@ export class Game {
     const blockingPanel = !document.querySelector('#inventory-panel').hidden
       || !document.querySelector('#journal-panel').hidden
       || !document.querySelector('#code-dialog').hidden
-      || !document.querySelector('#new-game-dialog').hidden;
+      || !document.querySelector('#new-game-dialog').hidden
+      || !document.querySelector('#level-complete-dialog').hidden;
     if (this.state.phase === GAME_PHASES.ARCHIVE && !this.isPaused && !blockingPanel) {
       this.player.update(deltaTime, this.sceneModule.collisionWorld);
       this.interaction.update();
@@ -199,8 +211,10 @@ export class Game {
     document.querySelector('#inventory-panel').hidden = true;
     document.querySelector('#journal-panel').hidden = true;
     document.querySelector('#code-dialog').hidden = true;
+    document.querySelector('#level-complete-dialog').hidden = true;
     this.activePuzzle = null;
     this.shell.classList.remove('is-paused');
+    this.shell.classList.remove('is-level-complete');
     document.exitPointerLock?.();
   }
 
@@ -230,6 +244,7 @@ export class Game {
     document.querySelector('#inventory-panel').hidden = true;
     document.querySelector('#journal-panel').hidden = true;
     document.querySelector('#code-dialog').hidden = true;
+    document.querySelector('#level-complete-dialog').hidden = true;
     this.activePuzzle = null;
     this.isPaused = false;
     this.interaction.enabled = inArchive;
@@ -249,6 +264,7 @@ export class Game {
 
   onPauseToggle() {
     if (this.state.phase !== GAME_PHASES.ARCHIVE) return;
+    if (!document.querySelector('#level-complete-dialog').hidden) return;
     const codeDialog = document.querySelector('#code-dialog');
     if (!codeDialog.hidden) {
       codeDialog.hidden = true;
@@ -319,6 +335,50 @@ export class Game {
 
   onObjectiveUpdate(objective) {
     document.querySelector('#objective-text').textContent = objective;
+  }
+
+  onHintRequest() {
+    if (this.state.phase !== GAME_PHASES.ARCHIVE || this.isPaused) return;
+    const hint = this.sceneModule.getHint?.();
+    if (hint) this.onInteractionMessage(`Hint: ${hint}`);
+  }
+
+  onLevelMilestone({ title, detail }) {
+    const notification = document.querySelector('#level-progress-notification');
+    document.querySelector('#level-progress-title').textContent = title;
+    document.querySelector('#level-progress-detail').textContent = detail;
+    notification.hidden = false;
+    notification.classList.remove('is-visible');
+    requestAnimationFrame(() => notification.classList.add('is-visible'));
+    window.clearTimeout(this.levelProgressTimer);
+    this.levelProgressTimer = window.setTimeout(() => {
+      notification.classList.remove('is-visible');
+      window.setTimeout(() => {
+        notification.hidden = true;
+      }, 350);
+    }, 3200);
+  }
+
+  onLevelComplete({ title, difficulty }) {
+    if (this.state.phase !== GAME_PHASES.ARCHIVE) return;
+    this.save.setFlag('level-2-unlocked', true);
+    this.input.clearMovement();
+    this.interaction.enabled = false;
+    this.isPaused = false;
+    document.exitPointerLock?.();
+    document.querySelector('#pause-menu').hidden = true;
+    document.querySelector('#inventory-panel').hidden = true;
+    document.querySelector('#journal-panel').hidden = true;
+    document.querySelector('#code-dialog').hidden = true;
+    document.querySelector('#level-complete-title').textContent = `${title}.`;
+    document.querySelector('.completion-reward small').textContent = `Difficulty · ${difficulty}`;
+    document.querySelector('#level-complete-dialog').hidden = false;
+    this.shell.classList.add('is-level-complete');
+    document.querySelector('#complete-return').focus();
+  }
+
+  onLevelCompleteReturn() {
+    this.onReturn();
   }
 
   onInventoryChanged(items) {
@@ -512,7 +572,10 @@ export class Game {
     document.querySelector('#inventory-panel').hidden = true;
     document.querySelector('#journal-panel').hidden = true;
     document.querySelector('#code-dialog').hidden = true;
+    document.querySelector('#level-complete-dialog').hidden = true;
+    document.querySelector('#level-progress-notification').hidden = true;
     this.shell.classList.remove('is-paused');
+    this.shell.classList.remove('is-level-complete');
 
     const firstLevel = this.levels.get('forgotten-entrance');
     if (!firstLevel) throw new Error('The Forgotten Entrance level is not registered.');
@@ -554,8 +617,13 @@ export class Game {
     document.querySelector('#interact-button').removeEventListener('click', this.onInteractButton);
     document.querySelector('#inventory-toggle').removeEventListener('click', this.onInventoryToggle);
     document.querySelector('#journal-toggle').removeEventListener('click', this.onJournalToggle);
+    document.querySelector('#hint-button').removeEventListener('click', this.onHintRequest);
+    document.querySelectorAll('[data-request-hint]').forEach((button) => {
+      button.removeEventListener('click', this.onHintRequest);
+    });
     document.querySelector('#code-form').removeEventListener('submit', this.onCodeSubmit);
     document.querySelector('#code-dialog [data-code-close]').removeEventListener('click', this.onCodeClose);
+    document.querySelector('#complete-return').removeEventListener('click', this.onLevelCompleteReturn);
     document.querySelectorAll('[data-open-inventory]').forEach((button) => {
       button.removeEventListener('click', this.onInventoryToggle);
     });
@@ -570,5 +638,6 @@ export class Game {
     window.clearTimeout(this.transitionTimer);
     window.clearTimeout(this.messageTimer);
     window.clearTimeout(this.collectionTimer);
+    window.clearTimeout(this.levelProgressTimer);
   }
 }

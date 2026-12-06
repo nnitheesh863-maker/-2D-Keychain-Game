@@ -71,12 +71,16 @@ function renderLevels() {
     name.className = 'level-name';
     name.textContent = level.title ?? level.name ?? level.id;
 
+    const difficulty = document.createElement('span');
+    difficulty.className = 'level-difficulty';
+    difficulty.textContent = level.difficulty ?? 'STANDARD';
+
     const arrow = document.createElement('span');
     arrow.className = 'menu-arrow';
     arrow.setAttribute('aria-hidden', 'true');
     arrow.textContent = '↗';
 
-    button.append(number, name, arrow);
+    button.append(number, name, difficulty, arrow);
     button.addEventListener('click', () => {
       closeDialog(levelsDialog);
       game.loadLevel(level.id);
@@ -84,6 +88,27 @@ function renderLevels() {
     });
     levelsList.append(button);
   }
+
+  const secondChapter = document.createElement('div');
+  secondChapter.className = 'level-entry level-entry-status';
+  secondChapter.setAttribute('role', 'status');
+  const secondNumber = document.createElement('span');
+  secondNumber.className = 'level-number';
+  secondNumber.textContent = '02';
+  const secondName = document.createElement('span');
+  secondName.className = 'level-name';
+  secondName.textContent = 'The West Gallery';
+  const secondStatus = document.createElement('span');
+  secondStatus.className = `level-unlock-status${game.save.getFlag('level-2-unlocked') ? ' is-unlocked' : ''}`;
+  const secondDetail = document.createElement('span');
+  secondDetail.className = 'level-unlock-detail';
+  const levelTwoUnlocked = game.save.getFlag('level-2-unlocked');
+  secondStatus.textContent = levelTwoUnlocked ? 'UNLOCKED' : 'LOCKED';
+  secondDetail.textContent = levelTwoUnlocked
+    ? 'Chapter II added to the archive'
+    : 'Complete The Forgotten Entrance to unlock';
+  secondChapter.append(secondNumber, secondName, secondStatus, secondDetail);
+  levelsList.append(secondChapter);
 }
 
 document.querySelector('#levels-button').addEventListener('click', (event) => {

@@ -224,6 +224,19 @@ h1 .title-period { color: #784052; }
 .level-number { color: var(--gold); font: 9px var(--mono); }
 .level-name { font: 15px var(--serif); }
 .level-entry .menu-arrow { margin-left: auto; color: var(--gold); }
+.level-difficulty { color: #a7957c; font: 7px var(--mono); letter-spacing: .12em; }
+.level-entry-status {
+  display: grid;
+  grid-template-columns: 30px 1fr auto;
+  gap: 5px 15px;
+  padding: 10px 0;
+  border-top: 1px solid rgba(232, 220, 199, .14);
+}
+.level-entry-status .level-number { grid-row: span 2; align-self: center; }
+.level-entry-status .level-name { align-self: end; }
+.level-unlock-status { color: #a7957c; font: 7px var(--mono); letter-spacing: .12em; }
+.level-unlock-status.is-unlocked { color: var(--gold); }
+.level-unlock-detail { grid-column: 2 / -1; color: #968b80; font: 8px var(--mono); }
 .settings-list { margin-top: 24px; border-top: 1px solid rgba(232, 220, 199, .14); }
 .setting-row {
   min-height: 67px;
@@ -398,6 +411,65 @@ h1 .title-period { color: #784052; }
   border-radius: 50%;
   box-shadow: 0 0 16px rgba(195, 161, 107, .2);
 }
+.level-progress-notification {
+  position: absolute;
+  z-index: 7;
+  top: 166px;
+  left: 50%;
+  width: min(390px, calc(100vw - 36px));
+  display: grid;
+  gap: 5px;
+  padding: 13px 18px;
+  border: 1px solid rgba(195, 161, 107, .38);
+  background: rgba(18, 15, 13, .94);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, .35);
+  opacity: 0;
+  transform: translate(-50%, -8px);
+  transition: opacity .25s ease, transform .25s ease;
+  pointer-events: none;
+}
+.level-progress-notification.is-visible { opacity: 1; transform: translate(-50%, 0); }
+.level-progress-notification small { color: var(--gold); font: 7px var(--mono); letter-spacing: .14em; }
+.level-progress-notification strong { color: #eee2ce; font: 14px var(--serif); font-weight: 500; }
+.level-progress-notification span { color: #b4aaa0; font: 9px/1.5 var(--mono); }
+.hud-difficulty {
+  padding: 4px 7px;
+  border: 1px solid rgba(195, 161, 107, .36);
+  color: #ddc69f;
+  font: 7px var(--mono);
+  letter-spacing: .12em;
+}
+.completion-backdrop { z-index: 13; background: rgba(7, 6, 6, .82); }
+.completion-dialog {
+  width: min(510px, calc(100vw - 36px));
+  text-align: center;
+}
+.completion-seal {
+  width: 52px;
+  height: 52px;
+  display: block;
+  margin: 0 auto 24px;
+  border: 1px solid rgba(195, 161, 107, .72);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at center, transparent 0 22%, rgba(195, 161, 107, .7) 24% 26%, transparent 28%),
+    radial-gradient(circle at center, rgba(195, 161, 107, .12), transparent 68%);
+  box-shadow: 0 0 30px rgba(195, 161, 107, .18), inset 0 0 16px rgba(195, 161, 107, .12);
+}
+.completion-dialog h2 { margin: 16px 0; }
+.completion-dialog .dialog-copy { line-height: 1.8; }
+.completion-reward {
+  display: grid;
+  gap: 8px;
+  margin: 26px 0;
+  padding: 20px 12px;
+  border-block: 1px solid rgba(232, 220, 199, .14);
+}
+.completion-reward span { color: var(--gold); font: 7px var(--mono); letter-spacing: .15em; }
+.completion-reward strong { color: #eee2ce; font: 19px var(--serif); font-weight: 500; }
+.completion-reward small { color: #a89d90; font: 8px var(--mono); letter-spacing: .08em; }
+.completion-dialog .primary-button { width: 100%; }
+.is-level-complete #game-canvas { filter: blur(2px) brightness(.35); }
 .collection-backdrop { z-index: 8; }
 .collection-panel { width: min(760px, calc(100vw - 36px)); }
 .collection-panel h2 { margin-bottom: 22px; }
@@ -527,6 +599,9 @@ h1 .title-period { color: #784052; }
   .objective-copy { font-size: 12px; }
   .interaction-message { bottom: 138px; }
   .collection-notification { top: 79px; }
+  .level-progress-notification { top: 126px; }
+  .game-tools { flex-wrap: wrap; justify-content: flex-end; max-width: 72vw; }
+  .level-entry-status { grid-template-columns: 25px 1fr auto; column-gap: 9px; }
 }
 
 @media (max-width: 390px) {
@@ -587,6 +662,7 @@ h1 .title-period { color: #784052; }
   .footer { min-height: 34px; }
   .objective-tracker { bottom: 116px; }
   .interaction-message { bottom: 105px; }
+  .level-progress-notification { top: 105px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

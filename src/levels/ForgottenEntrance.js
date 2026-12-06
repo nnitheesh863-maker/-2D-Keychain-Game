@@ -438,7 +438,12 @@ export class ForgottenEntrance {
         this.game.events.emit('interaction:message', 'The entrance is open.');
         return;
       }
-      if (!this.cabinetOpen || !this.game.inventory.has('brass-entrance-key')) {
+      const lowerDrawer = this.drawers.find((drawer) => drawer.name === 'lower');
+      const puzzleChainSolved = this.clockSolved
+        && lowerDrawer?.unlocked
+        && this.game.journal.has('cabinet-combination')
+        && this.cabinetOpen;
+      if (!puzzleChainSolved || !this.game.inventory.has('brass-entrance-key')) {
         this.game.audio.playDenied();
         this.game.events.emit('interaction:message', 'The entrance lock bears the house crest. Find its key in the display cabinet.');
         return;
@@ -480,6 +485,7 @@ export class ForgottenEntrance {
     this.buildDeskDrawers(materials, deskX, deskZ);
     this.buildDeskNote(materials, deskX, deskZ);
     this.buildClock(materials, 7.45, -4.7);
+    this.buildPaintings(materials);
 
     this.buildBookcase(materials, -8.15, -1.3);
     this.buildSideTable(materials, 7.2, 1.8);
@@ -504,6 +510,10 @@ export class ForgottenEntrance {
 
   saveFlag(name, value) {
     this.game.events.emit('progress:changed', { name: `forgotten-entrance.${name}`, value });
+  }
+
+  milestone(title, detail) {
+    this.game.events.emit('level:milestone', { title, detail });
   }
 
   createCollectible(object, itemId, prompt, parent = this.scene, position = null) {
@@ -539,40 +549,76 @@ export class ForgottenEntrance {
     });
     if (itemId === 'brass-entrance-key') {
       this.setInteractionPrompt(this.doorPrompt, this.getDoorPrompt());
-      this.game.events.emit('objective:update', 'Unlock the front entrance doors with the brass key.');
+      this.milestone('The house key found', 'The crest matches the grand entrance lock.');
     } else if (itemId === 'library-key') {
-      this.setInteractionPrompt(this.cabinet, 'E  ·  Unlock cabinet with library key');
-      this.game.events.emit('objective:update', 'Use the small library key on the side cabinet.');
+      const drawer = this.drawers.find((entry) => entry.name === 'lower');
+      if (drawer) this.setInteractionPrompt(drawer.group, drawer.prompt());
+      this.milestone('A key hidden in the clock', 'It fits the lower desk drawer.');
     } else if (itemId === 'iron-chest-key') {
       this.setInteractionPrompt(this.chest, 'E  ·  Unlock walnut chest');
     }
+    this.game.events.emit('objective:update', this.getObjective());
   }
 
   registerExaminable(object, prompt, clue) {
-    this.registerInteraction(object, prompt, () => {
+    return this.registerInteraction(object, prompt, () => {
       this.interactionAnimations.push({ object, startScale: object.scale.clone(), elapsed: 0 });
-      const discovered = this.game.journal.discover(clue);
-      if (clue.id === 'portrait-compartment-clue' && this.portrait) {
+      const clues = Array.isArray(clue) ? clue : [clue];
+      const discovered = clues.map((entry) => this.game.journal.discover(entry));
+      const newlyDiscovered = clues.filter((entry, index) => discovered[index]);
+      if (clues.some((entry) => entry.id === 'portrait-compartment-clue') && this.portrait) {
         this.setInteractionPrompt(this.portrait, this.getPortraitPrompt());
       }
-      this.game.events.emit('journal:open-clue', clue.id);
-      if (!discovered) this.game.events.emit('interaction:message', `${clue.title} is already in your journal.`);
+      this.game.events.emit('journal:open-clue', clues[0].id);
+      if (newlyDiscovered.some((entry) => entry.id === 'clock-time')) {
+        this.milestone('A clockmaker’s note recorded', 'The antique clock is set to 08:20.');
+      }
+      if (newlyDiscovered.some((entry) => entry.id === 'cabinet-combination')) {
+        this.milestone('A drawer clue recorded', 'The display cabinet combination is in your journal.');
+      }
+      if (newlyDiscovered.length === 0) {
+        this.game.events.emit('interaction:message', `${clues[0].title} is already in your journal.`);
+      }
+      this.game.events.emit('objective:update', this.getObjective());
     });
   }
 
   getObjective() {
-    if (this.completed) return 'The entrance is open. The first chamber awaits.';
-    if (this.game.inventory.has('brass-entrance-key')) {
-      return 'Unlock the front entrance doors with the brass key.';
-    }
-    return 'Find the worn brass key near the reading table.';
+    if (this.levelCompleted) return 'Level complete. The West Gallery is now unlocked.';
+    if (!this.game.journal.has('clock-time')) return 'Find and read the housekeeper’s note on the desk.';
+    if (!this.clockSolved) return 'Set the antique clock to 08:20.';
+    if (!this.game.inventory.has('library-key')) return 'Take the key from the clock’s hidden compartment.';
+    const lowerDrawer = this.drawers.find((entry) => entry.name === 'lower');
+    if (!lowerDrawer?.open) return 'Use the clock key to unlock the lower desk drawer.';
+    if (!this.game.journal.has('cabinet-combination')) return 'Read the note inside the lower desk drawer.';
+    if (!this.cabinetOpen) return 'Use the three-digit clue to unlock the display cabinet.';
+    if (!this.game.inventory.has('brass-entrance-key')) return 'Collect the house-crest key from the display cabinet.';
+    return 'Unlock the grand entrance with the house-crest key.';
+  }
+
+  getHint() {
+    if (this.levelCompleted) return 'The grand entrance is open. The West Gallery has been added to the archive.';
+    if (!this.game.journal.has('clock-time')) return 'Inspect the loose paper beside the desk lamp; the housekeeper left directions there.';
+    if (!this.clockSolved) return 'The note gives the clock time in four digits. Enter 0820 on the clock dial.';
+    if (!this.game.inventory.has('library-key')) return 'The clock’s lower panel has opened. Look inside it for the small key.';
+    const lowerDrawer = this.drawers.find((entry) => entry.name === 'lower');
+    if (!lowerDrawer?.open) return 'Try the small clock key on the lower desk drawer.';
+    if (!this.game.journal.has('cabinet-combination')) return 'There is a folded card inside the open drawer. Examine it and add it to your journal.';
+    if (!this.cabinetOpen) return 'Enter the three digits from the drawer card at the display cabinet.';
+    if (!this.game.inventory.has('brass-entrance-key')) return 'The large brass key is displayed inside the open cabinet.';
+    return 'The house crest on the brass key matches the lock on the grand entrance.';
   }
 
   getDoorPrompt() {
-    if (this.completed) return 'E  ·  Examine open entrance';
+    if (this.levelCompleted) return 'E  ·  Examine open entrance';
+    const lowerDrawer = this.drawers.find((drawer) => drawer.name === 'lower');
     return this.game.inventory.has('brass-entrance-key')
-      ? 'E  ·  Unlock entrance'
-      : 'E  ·  Examine entrance lock';
+      && this.clockSolved
+      && lowerDrawer?.unlocked
+      && this.game.journal.has('cabinet-combination')
+      && this.cabinetOpen
+      ? 'E  ·  Unlock grand entrance'
+      : 'E  ·  Examine sealed entrance';
   }
 
   getPortraitPrompt() {
@@ -588,7 +634,11 @@ export class ForgottenEntrance {
       { y: 0.43, name: 'lower', hasKey: true },
     ].entries()) {
       const drawer = new THREE.Group();
-      const savedOpen = this.game.save.getFlag(`forgotten-entrance.drawer-${drawerSpec.name}-open`);
+      const unlocked = !drawerSpec.hasKey
+        || this.game.save.getFlag('forgotten-entrance.drawer-lower-unlocked')
+        || this.game.inventory.has('library-key');
+      const savedOpen = unlocked
+        && this.game.save.getFlag(`forgotten-entrance.drawer-${drawerSpec.name}-open`);
       drawer.position.set(deskX, drawerSpec.y, deskZ + 0.5 + (savedOpen ? 0.36 : 0));
       box(drawer, [0.67, 0.2, 0.4], [0, 0, -0.02], materials.darkWood);
       box(drawer, [0.74, 0.22, 0.08], [0, 0, 0.2], materials.wood);
@@ -605,39 +655,71 @@ export class ForgottenEntrance {
         target: savedOpen ? 1 : 0,
         name: drawerSpec.name,
         hasKey: drawerSpec.hasKey,
-        key: null,
+        unlocked,
+        note: null,
+        prompt: null,
       };
       this.drawers.push(state);
-      const prompt = () => `E  ·  ${state.open ? 'Close' : 'Open'} ${state.name} drawer`;
+      const prompt = () => {
+        if (state.hasKey && !state.unlocked) {
+          return this.game.inventory.has('library-key')
+            ? 'E  ·  Unlock lower desk drawer'
+            : 'E  ·  Examine locked lower desk drawer';
+        }
+        return `E  ·  ${state.open ? 'Close' : 'Open'} ${state.name} drawer`;
+      };
+      state.prompt = prompt;
       this.registerInteraction(drawer, prompt(), () => {
+        if (state.hasKey && !state.unlocked) {
+          if (!this.game.inventory.has('library-key')) {
+            this.game.audio.playDenied();
+            this.game.events.emit('interaction:message', 'The lower drawer is locked. The small clock key should fit.');
+            return;
+          }
+          state.unlocked = true;
+          this.saveFlag('drawer-lower-unlocked', true);
+          this.game.audio.playConfirm();
+          this.milestone('The desk drawer is unlocked', 'A folded combination note waits inside.');
+        }
         state.open = !state.open;
         state.target = state.open ? 1 : 0;
         this.saveFlag(`drawer-${state.name}-open`, state.open);
         this.setInteractionPrompt(drawer, prompt());
         this.game.audio.playConfirm();
-        if (state.hasKey) this.addDrawerKey(state, materials);
+        if (state.hasKey) this.addDrawerContents(state, materials);
+        this.game.events.emit('objective:update', this.getObjective());
       });
       drawer.userData.promptForState = prompt;
-      if (state.open && state.hasKey) this.addDrawerKey(state, materials);
+      if (state.open && state.hasKey) this.addDrawerContents(state, materials);
     }
   }
 
-  addDrawerKey(drawerState, materials) {
-    if (this.game.inventory.has('library-key') || this.game.save.hasCollected('library-key')) return;
-    if (drawerState.key) {
-      drawerState.key.visible = drawerState.open;
-      if (drawerState.open) this.registerCollectible(drawerState.key, 'library-key', 'E  ·  Collect small library key');
-      else this.unregisterCollectible(drawerState.key);
-      return;
+  addDrawerContents(drawerState, materials) {
+    if (!drawerState.note) {
+      if (this.game.journal.has('cabinet-combination')) return;
+      const note = new THREE.Group();
+      box(note, [0.46, 0.025, 0.3], [0, 0.1, 0], materials.candle, { castShadow: false });
+      for (let line = 0; line < 3; line += 1) {
+        box(note, [0.32 - line * 0.035, 0.012, 0.012], [0, 0.12, -0.07 + line * 0.065], materials.trim, { castShadow: false });
+      }
+      drawerState.group.add(note);
+      drawerState.note = note;
     }
-    const key = createKeyModel(0xb78c50, 0.62);
-    key.userData.collectibleId = 'library-key';
-    key.position.set(0.02, 0.13, 0.02);
-    key.rotation.z = -0.12;
-    drawerState.group.add(key);
-    drawerState.key = key;
-    key.visible = drawerState.open;
-    if (drawerState.open) this.registerCollectible(key, 'library-key', 'E  ·  Collect small library key');
+    drawerState.note.visible = drawerState.open;
+    if (drawerState.open && !drawerState.noteUnregister) {
+      drawerState.noteUnregister = this.registerExaminable(
+        drawerState.note,
+        'E  ·  Read the drawer combination note',
+        {
+          id: 'cabinet-combination',
+          title: 'A folded note in the desk drawer',
+          text: '“The display cabinet combination is 4-2-6. Set the three tumblers from left to right; the house key is on the centre shelf.”',
+        },
+      );
+    } else if (!drawerState.open && drawerState.noteUnregister) {
+      drawerState.noteUnregister();
+      drawerState.noteUnregister = null;
+    }
   }
 
   buildDeskNote(materials, deskX, deskZ) {
@@ -649,11 +731,134 @@ export class ForgottenEntrance {
       box(note, [0.3 - line * 0.025, 0.012, 0.012], [0, 0.022, -0.16 + line * 0.075], materials.trim, { castShadow: false });
     }
     this.scene.add(note);
-    this.registerExaminable(note, 'E  ·  Read the desk note', {
-      id: 'lockbox-combination',
-      title: 'A note beside the desk',
-      text: '“The lockbox combination is 3 - 1 - 4. I left the small library key in the lower desk drawer, away from prying hands.”',
+    this.registerExaminable(note, 'E  ·  Read the housekeeper’s note', [
+      {
+        id: 'clock-time',
+        title: 'A note beside the desk',
+        text: '“The keeper left at 8:20. Enter the time as four digits — 0820 — on the grandfather clock. The key is hidden behind its face.”',
+      },
+      {
+        id: 'lockbox-combination',
+        title: 'A pencilled margin',
+        text: '“The small lockbox opens with 3-1-4.”',
+      },
+    ]);
+  }
+
+  buildClock(materials, x, z) {
+    const clock = new THREE.Group();
+    clock.position.set(x, 0, z);
+    clock.rotation.y = -Math.PI / 2;
+    box(clock, [0.92, 3.8, 0.62], [0, 1.9, 0], materials.darkWood);
+    box(clock, [1.04, 0.16, 0.78], [0, 0.12, 0], materials.trim);
+    box(clock, [1.12, 0.18, 0.82], [0, 3.84, 0], materials.trim);
+    box(clock, [0.76, 0.74, 0.06], [0, 1.02, 0.34], materials.wood);
+    box(clock, [0.67, 0.65, 0.03], [0, 1.03, 0.38], materials.darkWood);
+    const pendulum = new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 12), materials.brass);
+    pendulum.position.set(0, 0.92, 0.42);
+    clock.add(pendulum);
+
+    this.clockFacePivot = new THREE.Group();
+    this.clockFacePivot.position.set(-0.54, 2.92, 0.34);
+    const face = new THREE.Mesh(new THREE.CircleGeometry(0.5, 40), materials.candle);
+    face.position.set(0.54, 0, 0);
+    this.clockFacePivot.add(face);
+    for (let mark = 0; mark < 12; mark += 1) {
+      const angle = (mark / 12) * Math.PI * 2;
+      const tick = box(
+        this.clockFacePivot,
+        [0.024, mark % 3 === 0 ? 0.09 : 0.055, 0.018],
+        [0.54 + Math.sin(angle) * 0.4, Math.cos(angle) * 0.4, 0.018],
+        materials.darkWood,
+        { castShadow: false },
+      );
+      tick.rotation.z = -angle;
+    }
+    this.clockHands = [
+      box(this.clockFacePivot, [0.035, 0.3, 0.025], [0.54, 0.15, 0.035], materials.brass, { castShadow: false }),
+      box(this.clockFacePivot, [0.024, 0.39, 0.025], [0.54, 0.195, 0.052], materials.darkWood, { castShadow: false }),
+    ];
+    const hub = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 10), materials.brass);
+    hub.position.set(0.54, 0, 0.07);
+    this.clockFacePivot.add(hub);
+    clock.add(this.clockFacePivot);
+    this.scene.add(clock);
+    this.clock = clock;
+    this.clockSolved = this.game.save.getFlag('forgotten-entrance.clock-solved');
+    this.clockProgress = this.clockSolved ? 1 : 0;
+    this.clockTarget = this.clockProgress;
+    this.clockFacePivot.rotation.y = -1.05 * this.clockProgress;
+    if (this.clockSolved) {
+      this.clockHands[0].rotation.z = THREE.MathUtils.degToRad(110);
+      this.clockHands[1].rotation.z = THREE.MathUtils.degToRad(-120);
+      this.addClockKey();
+    }
+
+    const prompt = () => this.clockSolved ? 'E  ·  Examine the opened clock' : 'E  ·  Set the grandfather clock';
+    this.registerInteraction(clock, prompt(), () => {
+      if (this.clockSolved) {
+        this.game.events.emit('interaction:message', 'The clock face swings open to reveal a small hidden compartment.');
+        return;
+      }
+      if (!this.game.journal.has('clock-time')) {
+        this.game.audio.playDenied();
+        this.game.events.emit('interaction:message', 'The clock hands are stuck. Read the housekeeper’s note on the desk first.');
+        return;
+      }
+      this.game.events.emit('puzzle:code-request', {
+        title: 'The grandfather clock',
+        hint: 'The housekeeper wrote the time in the journal. Enter it as four digits (HHMM).',
+        submit: (code) => this.solveClock(code, prompt),
+      });
     });
+  }
+
+  solveClock(code, prompt) {
+    if (code.replace(/\D/g, '') !== '0820') {
+      this.game.audio.playDenied();
+      this.game.events.emit('interaction:message', 'The hands resist. Check the time recorded in the journal.');
+      return false;
+    }
+    this.clockSolved = true;
+    this.clockTarget = 1;
+    this.saveFlag('clock-solved', true);
+    this.addClockKey();
+    this.setInteractionPrompt(this.clock, prompt());
+    this.game.audio.playConfirm();
+    this.game.events.emit('objective:update', this.getObjective());
+    this.game.events.emit('interaction:message', 'The clock chimes once. Its face swings open.');
+    this.milestone('The clock puzzle is solved', 'A hidden key is waiting behind the clock face.');
+    return true;
+  }
+
+  addClockKey() {
+    if (this.game.inventory.has('library-key') || this.game.save.hasCollected('library-key')) return;
+    const key = createKeyModel(0xb78c50, 0.72);
+    this.createCollectible(key, 'library-key', 'E  ·  Collect clock-compartment key', this.clock, [
+      0, 1.22, 0.44,
+    ]);
+  }
+
+  buildPaintings(materials) {
+    for (const [index, x] of [-5.25, 0, 5.25].entries()) {
+      box(this.scene, [1.52, 1.94, 0.14], [x, 4.65, 11.48], materials.trim);
+      box(this.scene, [1.28, 1.7, 0.06], [x, 4.65, 11.38], materials.darkWood);
+      const canvas = box(
+        this.scene,
+        [1.08, 1.48, 0.035],
+        [x, 4.65, 11.33],
+        index === 1 ? materials.velvet : materials.plaster,
+      );
+      canvas.castShadow = false;
+      const portrait = new THREE.Mesh(
+        new THREE.SphereGeometry(index === 1 ? 0.26 : 0.2, 16, 12),
+        index === 1 ? materials.brass : materials.darkWood,
+      );
+      portrait.position.set(x, 4.92, 11.28);
+      portrait.scale.y = 1.25;
+      this.scene.add(portrait);
+      box(this.scene, [0.48, 0.68, 0.04], [x, 4.2, 11.28], materials.velvet, { castShadow: false });
+    }
   }
 
   buildCabinet(materials, x, z) {
@@ -697,9 +902,9 @@ export class ForgottenEntrance {
 
     const prompt = () => {
       if (this.cabinetOpen) return 'E  ·  Examine open cabinet';
-      return this.game.inventory.has('library-key')
-        ? 'E  ·  Unlock cabinet with library key'
-        : 'E  ·  Examine locked cabinet';
+      return this.game.journal.has('cabinet-combination')
+        ? 'E  ·  Enter the display cabinet code'
+        : 'E  ·  Examine locked display cabinet';
     };
     cabinet.userData.interactionPrompt = prompt();
     this.registerInteraction(cabinet, prompt(), () => {
@@ -707,28 +912,52 @@ export class ForgottenEntrance {
         this.game.events.emit('interaction:message', 'The cabinet shelves are open.');
         return;
       }
-      if (!this.game.inventory.has('library-key')) {
+      if (!this.game.journal.has('cabinet-combination')) {
         this.game.audio.playDenied();
-        this.game.events.emit('interaction:message', 'The cabinet is locked. Its small key is still missing.');
+        this.game.events.emit('interaction:message', 'The cabinet has three brass tumblers. Look for its combination in the desk drawer.');
         return;
       }
-      this.cabinetOpen = true;
-      this.cabinetTarget = 1;
-      this.saveFlag('cabinet-open', true);
-      this.setInteractionPrompt(cabinet, prompt());
-      this.game.audio.playConfirm();
-      this.game.events.emit('interaction:message', 'The library key turns. The cabinet doors swing wide.');
-      this.addCabinetContents(materials, x, z);
+      this.game.events.emit('puzzle:code-request', {
+        title: 'The display cabinet',
+        hint: 'Use the three-digit combination recorded on the note in your journal.',
+        submit: (code) => this.unlockCabinet(code, prompt, materials, x, z),
+      });
     });
     if (this.cabinetOpen) this.addCabinetContents(materials, x, z);
   }
 
+  unlockCabinet(code, prompt, materials, x, z) {
+    if (code.replace(/\D/g, '') !== '426') {
+      this.game.audio.playDenied();
+      this.game.events.emit('interaction:message', 'The tumblers click back. Recheck the folded drawer note.');
+      return false;
+    }
+    this.cabinetOpen = true;
+    this.cabinetTarget = 1;
+    this.saveFlag('cabinet-open', true);
+    this.setInteractionPrompt(this.cabinet, prompt());
+    this.game.audio.playConfirm();
+    this.game.events.emit('objective:update', this.getObjective());
+    this.game.events.emit('interaction:message', 'The cabinet opens. A brass key glints on the centre shelf.');
+    this.milestone('The display cabinet is open', 'The house-crest key is inside.');
+    this.addCabinetContents(materials, x, z);
+    return true;
+  }
+
   addCabinetContents(materials, x, z) {
+    if (!this.game.inventory.has('brass-entrance-key') && !this.game.save.hasCollected('brass-entrance-key')) {
+      const key = createKeychainArtifact();
+      key.scale.setScalar(0.24);
+      key.rotation.z = -0.12;
+      this.createCollectible(key, 'brass-entrance-key', 'E  ·  Collect house-crest key', this.scene, [
+        x - 0.5, 1.72, z - 0.18,
+      ]);
+    }
     if (!this.game.inventory.has('iron-chest-key') && !this.game.save.hasCollected('iron-chest-key')) {
       const key = createKeyModel(0x47443d, 0.72);
       key.rotation.z = -0.16;
       this.createCollectible(key, 'iron-chest-key', 'E  ·  Collect black iron key', this.scene, [
-        x - 0.53, 1.72, z - 0.16,
+        x - 0.5, 0.82, z + 0.26,
       ]);
     }
     if (!this.game.journal.has('chest-key-clue')) {
@@ -1065,6 +1294,26 @@ export class ForgottenEntrance {
       this.doorPivots[0].rotation.y = THREE.MathUtils.degToRad(78) * this.doorProgress;
       this.doorPivots[1].rotation.y = -THREE.MathUtils.degToRad(78) * this.doorProgress;
       this.doorCollider.enabled = this.doorProgress < 0.78;
+      if (this.doorProgress === 1) this.completeLevel();
+    }
+    if (this.clockProgress !== this.clockTarget) {
+      this.clockProgress = THREE.MathUtils.damp(this.clockProgress, this.clockTarget, 5, deltaTime);
+      if (Math.abs(this.clockTarget - this.clockProgress) < 0.002) this.clockProgress = this.clockTarget;
+      this.clockFacePivot.rotation.y = -1.05 * this.clockProgress;
+    }
+    if (this.clockSolved) {
+      this.clockHands[0].rotation.z = THREE.MathUtils.damp(
+        this.clockHands[0].rotation.z,
+        THREE.MathUtils.degToRad(110),
+        5,
+        deltaTime,
+      );
+      this.clockHands[1].rotation.z = THREE.MathUtils.damp(
+        this.clockHands[1].rotation.z,
+        THREE.MathUtils.degToRad(-120),
+        5,
+        deltaTime,
+      );
     }
     this.drawers.forEach((drawer) => {
       drawer.progress = THREE.MathUtils.damp(drawer.progress, drawer.target, 12, deltaTime);
@@ -1126,6 +1375,21 @@ export class ForgottenEntrance {
     this.dust.geometry.attributes.position.needsUpdate = true;
     this.lights.forEach((light, index) => {
       light.intensity = light.userData.baseIntensity * (1 + Math.sin(elapsedTime * 2.1 + index * 1.7) * 0.035);
+    });
+  }
+
+  completeLevel() {
+    if (this.levelCompleted) return;
+    this.levelCompleted = true;
+    this.saveFlag('level-completed', true);
+    this.game.events.emit('progress:changed', { name: 'level-2-unlocked', value: true });
+    this.game.events.emit('objective:update', this.getObjective());
+    this.milestone('Level 1 complete', 'The West Gallery is now unlocked in the archive.');
+    this.game.events.emit('level:complete', {
+      levelId: this.id,
+      title: this.title,
+      difficulty: this.difficulty,
+      nextLevel: 'The West Gallery',
     });
   }
 

@@ -72,6 +72,7 @@
           <span class="hud-kicker">THE ARCHIVE</span>
           <span class="hud-divider"></span>
           <span class="hud-location">UNINDEXED SPACE</span>
+          <span class="hud-difficulty">EASY</span>
         </div>
         <button id="return-button" class="return-button" type="button">
           <span aria-hidden="true">←</span> Return to title
@@ -79,11 +80,12 @@
         <div class="game-tools" aria-label="Game tools">
           <button id="inventory-toggle" class="tool-button" type="button">Inventory <kbd>I</kbd></button>
           <button id="journal-toggle" class="tool-button" type="button">Journal <kbd>J</kbd></button>
+          <button id="hint-button" class="tool-button" type="button">Hint</button>
         </div>
         <div class="crosshair" aria-hidden="true"><span></span><span></span></div>
         <div class="objective-tracker" role="status" aria-live="polite">
           <span class="objective-index">CURRENT OBJECTIVE</span>
-          <span id="objective-text" class="objective-copy">Find the brass key near the reading table.</span>
+          <span id="objective-text" class="objective-copy">Find and read the housekeeper’s note on the desk.</span>
         </div>
         <div id="interaction-prompt" class="interaction-prompt" role="status" hidden></div>
         <button id="interact-button" class="interact-button" type="button" hidden></button>
@@ -97,6 +99,7 @@
           <span class="touch-tools">
             <button class="tool-button" type="button" data-open-inventory>Inventory</button>
             <button class="tool-button" type="button" data-open-journal>Journal</button>
+            <button class="tool-button" type="button" data-request-hint>Hint</button>
             <span class="touch-hint">DRAG TO LOOK</span>
           </span>
         </div>
@@ -105,6 +108,11 @@
       <div id="collection-notification" class="collection-notification" role="status" aria-live="polite" hidden>
         <span class="collection-mark" aria-hidden="true"></span>
         <span><small>ADDED TO INVENTORY</small><strong class="collection-name"></strong></span>
+      </div>
+      <div id="level-progress-notification" class="level-progress-notification" role="status" aria-live="polite" hidden>
+        <small>CASE FILE UPDATED</small>
+        <strong id="level-progress-title"></strong>
+        <span id="level-progress-detail"></span>
       </div>
 
       <div id="pause-menu" class="dialog-backdrop pause-backdrop" hidden>
@@ -165,6 +173,23 @@
             <input id="code-value" name="code" type="text" inputmode="numeric" autocomplete="off" maxlength="8" required />
             <button class="primary-button" type="submit"><span>Try the lock</span><span aria-hidden="true">↗</span></button>
           </form>
+        </section>
+      </div>
+
+      <div id="level-complete-dialog" class="dialog-backdrop completion-backdrop" hidden>
+        <section class="controls-dialog completion-dialog" role="dialog" aria-modal="true" aria-labelledby="level-complete-title">
+          <span class="completion-seal" aria-hidden="true"></span>
+          <p class="eyebrow">CASE FILE 01 · CLOSED</p>
+          <h2 id="level-complete-title">The Forgotten Entrance.</h2>
+          <p class="dialog-copy">The grand doors open at last. The house has not finished telling its story.</p>
+          <div class="completion-reward">
+            <span>NEW CHAPTER ADDED TO THE INDEX</span>
+            <strong>Level 2 · The West Gallery</strong>
+            <small>Difficulty · EASY</small>
+          </div>
+          <button id="complete-return" class="primary-button" type="button">
+            <span>Return to the archive</span><span class="button-arrow" aria-hidden="true">↗</span>
+          </button>
         </section>
       </div>
 
