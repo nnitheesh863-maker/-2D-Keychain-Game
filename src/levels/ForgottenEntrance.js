@@ -341,7 +341,7 @@ export class ForgottenEntrance {
     this.colliders.push(this.doorCollider);
     this.doorPrompt = this.doorPivots[0];
     this.doorPrompt.userData.interactionPrompt = 'E  ·  Try the entrance';
-    this.unregisterInteractions.push(gameSafeRegister(this.game, this.doorPrompt, () => {
+    this.unregisterInteractions.push(this.game.interaction.register(this.doorPrompt, () => {
       if (!this.hasKey) {
         this.game.audio.playDenied();
         this.game.events.emit('interaction:message', 'The lock is cold. A brass key is missing.');
@@ -350,7 +350,6 @@ export class ForgottenEntrance {
       if (this.completed) return;
       this.completed = true;
       this.doorTarget = 1;
-      this.doorCollider.enabled = false;
       this.game.audio.playConfirm();
       this.game.events.emit('objective:update', 'The entrance is open. The first chamber awaits.');
       this.game.events.emit('interaction:message', 'The key turns. The old doors slowly give way.');
@@ -383,7 +382,7 @@ export class ForgottenEntrance {
     this.keyArtifact.rotation.z = -0.12;
     this.keyArtifact.userData.interactionPrompt = 'E  ·  Pick up the brass key';
     this.scene.add(this.keyArtifact);
-    const unregisterKey = gameSafeRegister(this.game, this.keyArtifact, () => {
+    const unregisterKey = this.game.interaction.register(this.keyArtifact, () => {
       if (this.hasKey) return;
       this.hasKey = true;
       this.scene.remove(this.keyArtifact);
@@ -528,6 +527,7 @@ export class ForgottenEntrance {
       if (Math.abs(this.doorTarget - this.doorProgress) < 0.002) this.doorProgress = this.doorTarget;
       this.doorPivots[0].rotation.y = THREE.MathUtils.degToRad(78) * this.doorProgress;
       this.doorPivots[1].rotation.y = -THREE.MathUtils.degToRad(78) * this.doorProgress;
+      this.doorCollider.enabled = this.doorProgress < 0.78;
     }
     const positions = this.dust.geometry.attributes.position.array;
     for (let index = 0; index < positions.length; index += 3) {
@@ -561,8 +561,4 @@ export class ForgottenEntrance {
     textures.forEach((texture) => texture.dispose());
     this.scene = null;
   }
-}
-
-function gameSafeRegister(game, object, handler) {
-  return game.interaction.register(object, handler);
 }

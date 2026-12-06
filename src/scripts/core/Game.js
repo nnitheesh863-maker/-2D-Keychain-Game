@@ -144,6 +144,9 @@ export class Game {
 
   onPhaseChange({ phase }) {
     const inArchive = phase === GAME_PHASES.ARCHIVE;
+    if (inArchive) {
+      document.querySelector('.hud-location').textContent = this.sceneModule.title?.toUpperCase() ?? 'UNINDEXED SPACE';
+    }
     const titleScreen = document.querySelector('#title-screen');
     window.clearTimeout(this.transitionTimer);
     if (inArchive) {
@@ -190,6 +193,7 @@ export class Game {
   setPaused(paused) {
     if (this.isPaused === paused) return;
     this.isPaused = paused;
+    this.interaction.enabled = !paused;
     this.input.clearMovement();
     this.shell.classList.toggle('is-paused', paused);
     document.querySelector('#pause-menu').hidden = !paused;
