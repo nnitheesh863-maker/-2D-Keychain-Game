@@ -8,29 +8,51 @@ export class InteractionSystem {
     this.raycaster = new THREE.Raycaster();
     this.raycaster.far = maxDistance;
     this.interactables = new Map();
+    this.focusedObject = null;
+    this.enabled = false;
 
     this.events.on('input:interact', () => this.interact());
   }
 
-  register(object, handler) {
-    this.interactables.set(object, handler);
-    return () => this.interactables.delete(object);
+  register(object, handler, prompt = object.userData.interactionPrompt ?? 'E  ·  Interact') {
+    this.interactables.set(object, { handler, prompt });
+    return () => {
+      this.interactables.delete(object);
+      if (this.focusedObject === object) this.setFocus(null);
+    };
+  }
+
+  update() {
+    if (!this.enabled || this.interactables.size === 0) {
+      this.setFocus(null);
+      return;
+    }
+
+    this.raycaster.setFromCamera(new THREE.Vector2(0, 0), this.camera);
+    const objects = [...this.interactables.keys()];
+    const hit = this.raycaster.intersectObjects(objects, true)[0];
+    let target = hit?.distance <= this.maxDistance ? hit.object : null;
+    while (target && !this.interactables.has(target)) target = target.parent;
+    this.setFocus(target);
   }
 
   interact() {
-    const objects = [...this.interactables.keys()];
-    if (objects.length === 0) return false;
-
-    this.raycaster.setFromCamera(new THREE.Vector2(0, 0), this.camera);
-    const hit = this.raycaster.intersectObjects(objects, true)[0];
-    if (!hit || hit.distance > this.maxDistance) return false;
-
-    let target = hit.object;
-    while (target && !this.interactables.has(target)) target = target.parent;
-    const handler = this.interactables.get(target);
-    if (!handler) return false;
-
-    handler({ object: target, point: hit.point, distance: hit.distance });
+    if (!this.enabled || !this.focusedObject) return false;
+    const hit = this.interactables.get(this.focusedObject);
+    if (!hit) return false;
+    hit.handler({ object: this.focusedObject });
     return true;
+  }
+
+  setFocus(object) {
+    if (this.focusedObject === object) return;
+    this.focusedObject = object;
+    const interaction = object ? this.interactables.get(object) : null;
+    this.events.emit('interaction:focus', { prompt: interaction?.prompt ?? '' });
+  }
+
+  clear() {
+    this.interactables.clear();
+    this.setFocus(null);
   }
 }

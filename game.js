@@ -96,8 +96,7 @@ document.querySelector('#credits-button').addEventListener('click', (event) => {
 });
 
 document.querySelector('#controls-button').addEventListener('click', (event) => {
-  activeDialog = controlsDialog;
-  returnFocusTarget = event.currentTarget;
+  openDialog(controlsDialog, event.currentTarget);
 });
 
 document.querySelector('#close-controls').addEventListener('click', () => {
@@ -119,7 +118,6 @@ document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
   if (activeDialog) {
     event.preventDefault();
-    if (activeDialog === controlsDialog) game.onControlsToggle();
     closeDialog(activeDialog);
   }
 });

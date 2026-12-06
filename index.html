@@ -76,21 +76,35 @@
           <span aria-hidden="true">←</span> Return to title
         </button>
         <div class="crosshair" aria-hidden="true"><span></span><span></span></div>
-        <div class="empty-state" role="status">
-          <span class="empty-state-index">NO CHAMBER LOADED</span>
-          <span class="empty-state-copy">The archive is ready for its first room.</span>
+        <div class="objective-tracker" role="status" aria-live="polite">
+          <span class="objective-index">CURRENT OBJECTIVE</span>
+          <span id="objective-text" class="objective-copy">Find the brass key near the reading table.</span>
         </div>
-        <div class="desktop-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>Move</span><kbd>←</kbd><kbd>→</kbd><span>Look</span><kbd>E</kbd><span>Interact</span><kbd>ESC</kbd><span>Release cursor</span></div>
+        <div id="interaction-prompt" class="interaction-prompt" role="status" hidden></div>
+        <div id="interaction-message" class="interaction-message" role="status" aria-live="polite" hidden></div>
+        <div class="desktop-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>Move</span><kbd>Mouse</kbd><span>Look</span><kbd>E</kbd><span>Interact</span><kbd>ESC</kbd><span>Pause</span></div>
         <div id="touch-controls" class="touch-controls" aria-label="Touch movement controls">
-          <div class="touch-pad" aria-label="Move">
-            <button type="button" data-move="forward" aria-label="Move forward">▲</button>
-            <button type="button" data-move="left" aria-label="Move left">◀</button>
-            <button type="button" data-move="back" aria-label="Move backward">▼</button>
-            <button type="button" data-move="right" aria-label="Move right">▶</button>
+          <div id="move-joystick" class="move-joystick" role="slider" aria-label="Movement joystick" aria-valuemin="-1" aria-valuemax="1" aria-valuenow="0">
+            <span class="joystick-ring" aria-hidden="true"></span>
+            <span class="joystick-knob" aria-hidden="true"></span>
           </div>
           <span class="touch-hint">DRAG TO LOOK</span>
         </div>
       </section>
+
+      <div id="pause-menu" class="dialog-backdrop pause-backdrop" hidden>
+        <section class="controls-dialog pause-dialog" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+          <p class="eyebrow">THE ARCHIVE IS WAITING</p>
+          <h2 id="pause-title">Take a breath.</h2>
+          <p class="dialog-copy">Your place in the Forgotten Entrance is being kept.</p>
+          <div class="pause-actions">
+            <button id="pause-resume" class="primary-button" type="button">
+              <span>Resume</span><span class="button-arrow" aria-hidden="true">↗</span>
+            </button>
+            <button id="pause-return" class="menu-button" type="button">Return to title</button>
+          </div>
+        </section>
+      </div>
 
       <div id="controls-dialog" class="dialog-backdrop" hidden>
         <section class="controls-dialog" role="dialog" aria-modal="true" aria-labelledby="controls-title">
