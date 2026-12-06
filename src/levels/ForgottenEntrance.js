@@ -420,11 +420,22 @@ export class ForgottenEntrance {
       leaf.add(handle);
       this.doorPivots.push(pivot);
     }
-    this.scene.add(this.doorGroup);
-    box(this.scene, [0.24, 0.38, 0.06], [0, 2.67, -11.32], materials.brass);
+    const centerStile = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 5.12, 0.12),
+      materials.darkWood,
+    );
+    centerStile.position.set(0.04, 2.62, 0.14);
+    this.doorPivots[0].add(centerStile);
+    const lockPlate = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, 0.38, 0.07),
+      materials.brass,
+    );
+    lockPlate.position.set(0.04, 2.67, 0.22);
+    this.doorPivots[0].add(lockPlate);
     const doorKeyhole = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.016, 8, 18), materials.darkWood);
-    doorKeyhole.position.set(0, 2.7, -11.27);
-    this.scene.add(doorKeyhole);
+    doorKeyhole.position.set(0.04, 2.7, 0.26);
+    this.doorPivots[0].add(doorKeyhole);
+    this.scene.add(this.doorGroup);
 
     this.doorCollider = { minX: -1.6, maxX: 1.6, minZ: -11.88, maxZ: -11.08, enabled: true };
     this.colliders.push(this.doorCollider);
@@ -495,6 +506,7 @@ export class ForgottenEntrance {
     this.buildPortrait(materials, -8.35, -6.1);
     this.buildSofa(materials, 5.2, 6.3);
     this.buildVases(materials);
+    this.setInteractionPrompt(this.doorPrompt, this.getDoorPrompt());
   }
 
   registerInteraction(object, prompt, handler) {
@@ -548,6 +560,7 @@ export class ForgottenEntrance {
       elapsed: 0,
     });
     if (itemId === 'brass-entrance-key') {
+      this.setInteractionPrompt(this.cabinet, 'E  ·  Examine open cabinet');
       this.setInteractionPrompt(this.doorPrompt, this.getDoorPrompt());
       this.milestone('The house key found', 'The crest matches the grand entrance lock.');
     } else if (itemId === 'library-key') {
@@ -574,6 +587,7 @@ export class ForgottenEntrance {
         this.milestone('A clockmaker’s note recorded', 'The antique clock is set to 08:20.');
       }
       if (newlyDiscovered.some((entry) => entry.id === 'cabinet-combination')) {
+        this.setInteractionPrompt(this.cabinet, 'E  ·  Enter the display cabinet code');
         this.milestone('A drawer clue recorded', 'The display cabinet combination is in your journal.');
       }
       if (newlyDiscovered.length === 0) {
@@ -835,7 +849,7 @@ export class ForgottenEntrance {
     if (this.game.inventory.has('library-key') || this.game.save.hasCollected('library-key')) return;
     const key = createKeyModel(0xb78c50, 0.72);
     this.createCollectible(key, 'library-key', 'E  ·  Collect clock-compartment key', this.clock, [
-      0, 1.22, 0.44,
+      0, 1.22, 0.72,
     ]);
   }
 
@@ -892,6 +906,12 @@ export class ForgottenEntrance {
     cabinet.add(cabinetKeyhole);
     this.scene.add(cabinet);
     this.cabinet = cabinet;
+    this.colliders.push({
+      minX: x - 0.59,
+      maxX: x + 0.59,
+      minZ: z - 1.175,
+      maxZ: z + 1.175,
+    });
     this.cabinetOpen = this.game.save.getFlag('forgotten-entrance.cabinet-open');
     this.cabinetProgress = this.cabinetOpen ? 1 : 0;
     this.cabinetTarget = this.cabinetProgress;
@@ -901,7 +921,11 @@ export class ForgottenEntrance {
     this.colliders.push({ minX: x - 0.9, maxX: x + 0.85, minZ: z - 1.35, maxZ: z + 1.35 });
 
     const prompt = () => {
-      if (this.cabinetOpen) return 'E  ·  Examine open cabinet';
+      if (this.cabinetOpen) {
+        return this.mainKey && !this.game.inventory.has('brass-entrance-key')
+          ? 'E  ·  Collect house-crest key'
+          : 'E  ·  Examine open cabinet';
+      }
       return this.game.journal.has('cabinet-combination')
         ? 'E  ·  Enter the display cabinet code'
         : 'E  ·  Examine locked display cabinet';
@@ -909,6 +933,10 @@ export class ForgottenEntrance {
     cabinet.userData.interactionPrompt = prompt();
     this.registerInteraction(cabinet, prompt(), () => {
       if (this.cabinetOpen) {
+        if (this.mainKey && !this.game.inventory.has('brass-entrance-key')) {
+          this.collectObject(this.mainKey, 'brass-entrance-key');
+          return;
+        }
         this.game.events.emit('interaction:message', 'The cabinet shelves are open.');
         return;
       }
@@ -924,6 +952,7 @@ export class ForgottenEntrance {
       });
     });
     if (this.cabinetOpen) this.addCabinetContents(materials, x, z);
+    this.setInteractionPrompt(cabinet, prompt());
   }
 
   unlockCabinet(code, prompt, materials, x, z) {
@@ -935,12 +964,12 @@ export class ForgottenEntrance {
     this.cabinetOpen = true;
     this.cabinetTarget = 1;
     this.saveFlag('cabinet-open', true);
-    this.setInteractionPrompt(this.cabinet, prompt());
     this.game.audio.playConfirm();
     this.game.events.emit('objective:update', this.getObjective());
     this.game.events.emit('interaction:message', 'The cabinet opens. A brass key glints on the centre shelf.');
     this.milestone('The display cabinet is open', 'The house-crest key is inside.');
     this.addCabinetContents(materials, x, z);
+    this.setInteractionPrompt(this.cabinet, prompt());
     return true;
   }
 
@@ -948,21 +977,24 @@ export class ForgottenEntrance {
     if (!this.game.inventory.has('brass-entrance-key') && !this.game.save.hasCollected('brass-entrance-key')) {
       const key = createKeychainArtifact();
       key.scale.setScalar(0.24);
+      key.rotation.y = Math.PI / 2;
       key.rotation.z = -0.12;
-      this.createCollectible(key, 'brass-entrance-key', 'E  ·  Collect house-crest key', this.scene, [
-        x - 0.5, 1.72, z - 0.18,
+      this.mainKey = this.createCollectible(key, 'brass-entrance-key', 'E  ·  Collect house-crest key', this.scene, [
+        x - 0.72, 1.72, z - 0.18,
       ]);
     }
     if (!this.game.inventory.has('iron-chest-key') && !this.game.save.hasCollected('iron-chest-key')) {
       const key = createKeyModel(0x47443d, 0.72);
+      key.rotation.y = Math.PI / 2;
       key.rotation.z = -0.16;
       this.createCollectible(key, 'iron-chest-key', 'E  ·  Collect black iron key', this.scene, [
-        x - 0.5, 0.82, z + 0.26,
+        x - 0.72, 0.82, z + 0.26,
       ]);
     }
     if (!this.game.journal.has('chest-key-clue')) {
       const note = new THREE.Group();
-      note.position.set(x - 0.46, 1.52, z + 0.4);
+      note.position.set(x - 0.72, 1.52, z + 0.4);
+      note.rotation.y = -Math.PI / 2;
       box(note, [0.32, 0.22, 0.04], [0, 0, 0], materials.candle, { castShadow: false });
       this.scene.add(note);
       this.registerExaminable(note, 'E  ·  Read the cabinet note', {

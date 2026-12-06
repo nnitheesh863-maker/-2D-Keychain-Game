@@ -12,6 +12,7 @@ export class InputSystem {
     this.touchPointerId = null;
     this.previousTouch = null;
     this.joystickPointerId = null;
+    this.pointerLockNoticeShown = false;
     this.joystickElement = document.querySelector('#move-joystick');
     this.joystickKnob = this.joystickElement?.querySelector('.joystick-knob') ?? null;
 
@@ -51,7 +52,21 @@ export class InputSystem {
 
   requestPointerLock() {
     if (matchMedia('(pointer: coarse)').matches) return;
-    this.canvas.requestPointerLock();
+    try {
+      const request = this.canvas.requestPointerLock();
+      request?.catch((error) => this.handlePointerLockError(error));
+    } catch (error) {
+      this.handlePointerLockError(error);
+    }
+  }
+
+  handlePointerLockError(error) {
+    if (!['WrongDocumentError', 'NotAllowedError', 'SecurityError'].includes(error?.name)) {
+      throw error;
+    }
+    if (this.pointerLockNoticeShown) return;
+    this.pointerLockNoticeShown = true;
+    this.events.emit('interaction:message', 'Pointer lock is unavailable here. Click and drag the scene to look around.');
   }
 
   isActionPressed(action) {

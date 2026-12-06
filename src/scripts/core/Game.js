@@ -488,7 +488,7 @@ export class Game {
   }
 
   onPanelClose(event) {
-    event.currentTarget.closest('.collection-panel').hidden = true;
+    event.currentTarget.closest('.collection-backdrop').hidden = true;
     this.interaction.enabled = this.state.phase === GAME_PHASES.ARCHIVE && !this.isPaused;
   }
 
