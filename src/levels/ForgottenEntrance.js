@@ -11,8 +11,8 @@ const ITEMS = Object.freeze({
   },
   'library-key': {
     id: 'library-key',
-    name: 'Small library key',
-    description: 'A slender key recovered from the desk drawer. Its teeth match the side cabinet.',
+    name: 'Clock-compartment key',
+    description: 'A small brass key hidden behind the antique clock face. It fits the locked lower desk drawer.',
     type: 'key',
   },
   'iron-chest-key': {
@@ -186,6 +186,7 @@ export class ForgottenEntrance {
     this.id = 'forgotten-entrance';
     this.title = 'The Forgotten Entrance';
     this.name = this.title;
+    this.difficulty = 'EASY';
   }
 
   create(game) {
@@ -196,8 +197,10 @@ export class ForgottenEntrance {
     this.interactionAnimations = [];
     this.drawers = [];
     this.lights = [];
-    this.completed = game.save.getFlag('forgotten-entrance.door-open');
-    this.doorProgress = this.completed ? 1 : 0;
+    this.levelCompleted = game.save.getFlag('forgotten-entrance.level-completed');
+    this.clockSolved = game.save.getFlag('forgotten-entrance.clock-solved');
+    this.doorUnlocked = this.levelCompleted;
+    this.doorProgress = this.levelCompleted ? 1 : 0;
     this.doorTarget = this.doorProgress;
 
     this.scene = new THREE.Scene();
@@ -426,27 +429,28 @@ export class ForgottenEntrance {
     this.doorCollider = { minX: -1.6, maxX: 1.6, minZ: -11.88, maxZ: -11.08, enabled: true };
     this.colliders.push(this.doorCollider);
     this.doorPrompt = this.doorGroup;
-    this.doorCollider.enabled = !this.completed;
+    this.doorCollider.enabled = !this.levelCompleted;
     this.doorPivots[0].rotation.y = THREE.MathUtils.degToRad(78) * this.doorProgress;
     this.doorPivots[1].rotation.y = -THREE.MathUtils.degToRad(78) * this.doorProgress;
     this.doorPrompt.userData.interactionPrompt = this.getDoorPrompt();
     this.unregisterInteractions.push(this.game.interaction.register(this.doorPrompt, () => {
-      if (this.completed) {
-        this.game.events.emit('interaction:message', 'The entrance stands open.');
+      if (this.levelCompleted || this.doorUnlocked) {
+        this.game.events.emit('interaction:message', 'The entrance is open.');
         return;
       }
-      if (!this.game.inventory.has('brass-entrance-key')) {
+      if (!this.cabinetOpen || !this.game.inventory.has('brass-entrance-key')) {
         this.game.audio.playDenied();
-        this.game.events.emit('interaction:message', 'The lock is cold. It needs the worn brass key.');
+        this.game.events.emit('interaction:message', 'The entrance lock bears the house crest. Find its key in the display cabinet.');
         return;
       }
-      this.completed = true;
+      this.doorUnlocked = true;
       this.doorTarget = 1;
       this.game.events.emit('progress:changed', { name: 'forgotten-entrance.door-open', value: true });
       this.game.interaction.setPrompt(this.doorPrompt, this.getDoorPrompt());
       this.game.audio.playConfirm();
-      this.game.events.emit('objective:update', 'The entrance is open. The first chamber awaits.');
-      this.game.events.emit('interaction:message', 'The key turns. The old doors slowly give way.');
+      this.game.events.emit('objective:update', 'The grand entrance is opening. Step through to complete the level.');
+      this.game.events.emit('interaction:message', 'The crest key turns. The old doors slowly give way.');
+      this.milestone('The entrance is unlocked', 'The grand doors are opening.');
     }));
   }
 
@@ -473,17 +477,9 @@ export class ForgottenEntrance {
     box(this.scene, [1.48, 0.07, 0.1], [deskX, 0.88, deskZ + 0.48], materials.darkWood);
     this.colliders.push({ minX: deskX - 1.12, maxX: deskX + 1.12, minZ: deskZ - 0.68, maxZ: deskZ + 0.68 });
 
-    if (!this.game.save.hasCollected(ITEMS['brass-entrance-key'].id)) {
-      const key = createKeychainArtifact();
-      key.scale.setScalar(0.24);
-      key.rotation.z = -0.12;
-      this.createCollectible(key, 'brass-entrance-key', 'E  ·  Collect worn brass key', this.scene, [
-        deskX - 0.12, 1.2, deskZ - 0.04,
-      ]);
-    }
-
     this.buildDeskDrawers(materials, deskX, deskZ);
     this.buildDeskNote(materials, deskX, deskZ);
+    this.buildClock(materials, 7.45, -4.7);
 
     this.buildBookcase(materials, -8.15, -1.3);
     this.buildSideTable(materials, 7.2, 1.8);
