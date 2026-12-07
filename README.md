@@ -8,6 +8,10 @@ A browser-based first-person puzzle adventure built with Vite and Three.js. Expl
 - `npm run dev`
 - `npm run build`
 
+## Deploying to GitHub Pages
+
+The GitHub Actions workflow builds the site and deploys `dist` when changes are pushed to `main` (or when the workflow is run manually). In the repository settings, set **Pages → Build and deployment → Source** to **GitHub Actions**. After pushing to `main`, follow the workflow run under **Actions**; the published site URL appears when deployment completes.
+
 ## Project map
 
 - `index.html` — game interface and root Vite module entry.
